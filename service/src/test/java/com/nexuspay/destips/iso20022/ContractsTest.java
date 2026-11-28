@@ -1,4 +1,4 @@
-package com.nexuspay.contracts;
+package com.nexuspay.destips.iso20022;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 class ContractsTest {
 
     private static final XsdValidator VALIDATOR = XsdValidator.load();
-    private static final Path SAMPLES = Path.of(System.getProperty("nexus.samples", "src/test/resources/samples"));
+    private static final Path SAMPLES = Path.of(System.getProperty("nexus.samples", "../contracts/samples"));
 
     private static byte[] sample(NexusMessage m) throws IOException {
         String name = m.messageName() + "_" + m.direction().name().toLowerCase() + ".xml";
@@ -152,7 +152,7 @@ class ContractsTest {
     @Test
     void jaxbPackagesFollowTheXsdNames() {
         assertEquals("pacs.008.001.13_Nexus_inbound.xsd", NexusMessage.PACS_008_INBOUND.xsdFileName());
-        assertEquals("com.nexuspay.contracts.iso.pacs008.inbound", NexusMessage.PACS_008_INBOUND.jaxbPackage());
-        assertEquals("com.nexuspay.contracts.iso.camt056.outbound", NexusMessage.CAMT_056_OUTBOUND.jaxbPackage());
+        assertEquals("com.nexuspay.destips.iso20022.pacs008.inbound", NexusMessage.PACS_008_INBOUND.jaxbPackage());
+        assertEquals("com.nexuspay.destips.iso20022.camt056.outbound", NexusMessage.CAMT_056_OUTBOUND.jaxbPackage());
     }
 }

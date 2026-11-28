@@ -1,4 +1,4 @@
-package com.nexuspay.contracts;
+package com.nexuspay.destips.iso20022;
 
 /** Which side of the Nexus gateway a message is on. */
 public enum Direction {

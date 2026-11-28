@@ -9,5 +9,5 @@ dependencyResolutionManagement {
     repositories { mavenCentral() }
 }
 
-// contracts: the nexuspay-contracts library (Nexus XSDs + Java); service: the Spring Boot app.
-include("contracts", "service")
+// contracts/ is a plain folder of contract files (XSDs, samples, docs); the code is in service/.
+include("service")

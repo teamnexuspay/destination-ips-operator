@@ -6,9 +6,9 @@ import glob, os, re, sys
 from lxml import etree
 
 XS = "{http://www.w3.org/2001/XMLSchema}"
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root
-XSD_DIR = os.path.join(HERE, "contracts", "src", "main", "resources", "nexus", "xsd")
-OUT = os.path.join(HERE, "contracts", "src", "test", "resources", "samples")
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root
+XSD_DIR = os.path.join(HERE, "contracts", "xsd")
+OUT = os.path.join(HERE, "contracts", "samples")
 os.makedirs(OUT, exist_ok=True)
 
 UETR = "3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c"

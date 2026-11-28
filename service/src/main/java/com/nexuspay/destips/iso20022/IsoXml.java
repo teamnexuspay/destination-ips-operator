@@ -1,4 +1,4 @@
-package com.nexuspay.contracts;
+package com.nexuspay.destips.iso20022;
 
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBElement;
@@ -16,8 +16,8 @@ import javax.xml.stream.XMLStreamReader;
 
 /**
  * Reads and writes Nexus messages as the JAXB classes generated from the XSDs
- * ({@code com.nexuspay.contracts.iso.<message>.<direction>}). Each XSD's root is
- * {@code Document}, so the generated type is {@code ...iso.pacs008.inbound.Document}.
+ * ({@code com.nexuspay.destips.iso20022.<message>.<direction>}). Each XSD's root is
+ * {@code Document}, so the generated type is {@code ...iso20022.pacs008.inbound.Document}.
  *
  * <pre>{@code
  * var xml = IsoXml.write(NexusMessage.PACS_008_INBOUND, doc);              // validated against the XSD

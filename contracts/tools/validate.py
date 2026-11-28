@@ -1,6 +1,6 @@
 """Validate Nexus ISO 20022 messages against the restrictive Nexus XSDs.
 
-Usage:  python tools/validate.py <inbound|outbound> file.xml [file2.xml ...]
+Usage:  python contracts/tools/validate.py <inbound|outbound> file.xml [file2.xml ...]
   inbound  = IPSO -> Nexus (what an IPS operator sends)
   outbound = Nexus -> IPSO (what an IPS operator receives)
 The schema is picked from the message namespace (e.g. urn:...:pacs.008.001.13).
@@ -9,7 +9,7 @@ XSD checks cover structure and formats only; the runtime rules listed in each XS
 import os, sys
 from lxml import etree
 
-XSD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "contracts", "src", "main", "resources", "nexus", "xsd")
+XSD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xsd")
 
 def main(direction, files):
     rc = 0

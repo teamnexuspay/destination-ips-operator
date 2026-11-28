@@ -1,10 +1,10 @@
-package com.nexuspay.contracts;
+package com.nexuspay.destips.iso20022;
 
 import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The 17 Nexus message profiles, one per restrictive XSD in {@code src/main/resources/nexus/xsd}.
+ * The 17 Nexus message profiles, one per restrictive XSD in {@code contracts/xsd}.
  * {@code idType} is the 4-character type used in the 35-character Message ID
  * ({@code YYYYMMDD NX <type> <purpose> <seq8> <sender11> X}); admi messages have none.
  */
@@ -60,7 +60,7 @@ public enum NexusMessage {
     /** Java package of the JAXB classes generated from this XSD. */
     public String jaxbPackage() {
         String[] p = messageName.split("\\.");
-        return "com.nexuspay.contracts.iso." + p[0] + p[1] + "." + direction.xsdSuffix();
+        return "com.nexuspay.destips.iso20022." + p[0] + p[1] + "." + direction.xsdSuffix();
     }
 
     /** The profile for a document namespace and direction, if Nexus defines one. */

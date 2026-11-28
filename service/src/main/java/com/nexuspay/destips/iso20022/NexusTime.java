@@ -1,4 +1,4 @@
-package com.nexuspay.contracts;
+package com.nexuspay.destips.iso20022;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
