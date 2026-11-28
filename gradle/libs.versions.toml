@@ -1,0 +1,29 @@
+        # One place for versions. Libraries without a version are managed by the Spring Boot BOM.
+        [versions]
+        spring-boot = "4.1.1"
+        springdoc = "3.1.1"
+        nexuspay-contracts = "0.1.0"
+fabric-gateway = "1.7.1"
+grpc = "1.85.1"
+
+        [libraries]
+        nexuspay-contracts = { module = "com.nexuspay:nexuspay-contracts", version.ref = "nexuspay-contracts" }
+        spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+        spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+        spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+        spring-boot-starter-data-jdbc = { module = "org.springframework.boot:spring-boot-starter-data-jdbc" }
+        spring-boot-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
+        spring-boot-docker-compose = { module = "org.springframework.boot:spring-boot-docker-compose" }
+        spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" }
+        spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
+        flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
+        postgresql = { module = "org.postgresql:postgresql" }
+        testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
+        testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+        junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+        springdoc-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+fabric-gateway = { module = "org.hyperledger.fabric:fabric-gateway", version.ref = "fabric-gateway" }
+grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
+
+        [plugins]
+        spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

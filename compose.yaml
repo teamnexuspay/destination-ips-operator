@@ -1,0 +1,16 @@
+# Local PostgreSQL. `./gradlew :service:bootRun` starts it automatically
+# (Spring Boot Docker Compose support); or run `docker compose up -d` yourself.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: destination_ips_operator
+      POSTGRES_USER: nexuspay
+      POSTGRES_PASSWORD: nexuspay
+    ports:
+      - "5437:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:

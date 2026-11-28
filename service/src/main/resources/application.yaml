@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: destination-ips-operator
+  # Matches compose.yaml. Under `bootRun`, Docker Compose support supplies the connection instead.
+  datasource:
+    url: jdbc:postgresql://localhost:5437/destination_ips_operator
+    username: nexuspay
+    password: nexuspay
+  flyway:
+    locations: classpath:db/migration
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8085
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+
+# Direct participant: mTLS to the NexusPay gateway and Fabric identity. Fill in per environment.
+# spring.ssl.bundle.pem.nexuspay:
+#   keystore.certificate: file:certs/client.crt
+#   keystore.private-key: file:certs/client.key
+#   truststore.certificate: file:certs/nexuspay-ca.crt

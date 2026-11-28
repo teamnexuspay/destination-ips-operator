@@ -172,7 +172,7 @@ Java 25 service; a direct Fabric participant. The stack is the same in every Nex
 |---|---|
 | Language | **Java 25** (LTS); records, sealed types and virtual threads are fine to use. |
 | Build | **Gradle 9.4** through the wrapper (`./gradlew`), Kotlin DSL, versions in `gradle/libs.versions.toml`. No Maven. |
-| Framework | **Spring Boot 4.0** (Spring Framework 7): web, validation, actuator, security. |
+| Framework | **Spring Boot 4.1** (Spring Framework 7): web, validation, actuator, security. |
 | ISO 20022 | **`nexuspay-contracts`** in `contracts/java` (see below): Java classes generated from the 17 Nexus XSDs with JAXB 4, plus XSD validation and the Nexus rules. |
 | Calls to NexusPay | Spring `RestClient` over **mTLS** (Spring Boot SSL bundles), OAuth2 client credentials (`spring-boot-starter-oauth2-client`), RFC 9421 signatures (`rsa-pss-sha512`) and `Content-Digest: sha-512` written with the JDK's `java.security`. |
 | Fabric | Hyperledger **Fabric Gateway client for Java** `org.hyperledger.fabric:fabric-gateway` 1.7.x, with an explicit gRPC transport (`io.grpc:grpc-netty-shaded`), which recent releases require. Used with this organisation's MSP identity for ledger reads such as Track and Trace and quotes. Fabric CA issues the identities. |
@@ -188,24 +188,34 @@ destination-ips-operator/
 ├── build.gradle.kts           # Java 25 toolchain for every subproject
 ├── gradle/libs.versions.toml  # one place for versions
 ├── gradlew, gradlew.bat, gradle/wrapper/
-├── compose.yaml               # PostgreSQL + the service
+├── compose.yaml               # PostgreSQL 18 (started by bootRun)
+├── .gitignore, .gitattributes
 ├── contracts/                 # XSDs, samples, CONTRACTS.md (unchanged)
 │   └── java/                  # nexuspay-contracts library (Java 25, Gradle)
 ├── service/                   # Spring Boot 4 application
-│   └── src/main/java/com/nexuspay/destips/
-│       ├── endpoints/      # hosted ISO 20022 endpoints + heartbeat/health
-│       ├── gatewayclient/  # replies + Operations API (mTLS, OAuth2, RFC 9421)
-│       ├── proxy/          # PDO adapter, masking
-│       ├── settlement/     # simulated domestic ledger (SAP, PSP)
-│       └── translation/    # domestic <-> ISO 20022 mapping, code tables
+│   ├── build.gradle.kts
+│   ├── src/main/java/com/nexuspay/destips/
+│   │   ├── DestinationIpsOperatorApplication.java
+│   │   ├── config/         # XsdValidator bean (shared contract)
+│   │   ├── nexus/          # GET /api/nexus/messages: wiring check
+│   │   ├── endpoints/      # hosted ISO 20022 endpoints + heartbeat/health
+│   │   ├── gatewayclient/  # replies + Operations API (mTLS, OAuth2, RFC 9421)
+│   │   ├── proxy/          # PDO adapter, masking
+│   │   ├── settlement/     # simulated domestic ledger (SAP, PSP)
+│   │   └── translation/    # domestic <-> ISO 20022 mapping, code tables
+│   ├── src/main/resources/
+│   │   ├── application.yaml
+│   │   └── db/migration/V1__message_log.sql   # audit log of every ISO 20022 message
+│   └── src/test/java/...       # contract test over contracts/samples + full start with Testcontainers
 └── docs/
 ```
 
 **Build and run**
 
 ```bash
-./gradlew build              # generates the JAXB classes, compiles, runs all tests
-./gradlew :service:bootRun   # starts the service
+./gradlew build              # generates the JAXB classes, compiles, runs all tests (Docker needed)
+./gradlew :service:bootRun   # starts PostgreSQL (compose.yaml) and the service on http://localhost:8085
+curl localhost:8085/api/nexus/messages   # the 17 Nexus profiles, proves the wiring
 ```
 
 **The contracts library.** `contracts/java` is a Gradle build of its own (group `com.nexuspay`, name `nexuspay-contracts`). The service uses it with `includeBuild("contracts/java")` in `settings.gradle.kts` and `implementation("com.nexuspay:nexuspay-contracts:0.1.0")`. It gives you:
