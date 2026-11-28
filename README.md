@@ -48,7 +48,7 @@ sequenceDiagram
     DP-->>DI: 10. Accept
     DI->>DP: 11. Settle S$135.67: FXP's SGD account → Destination PSP
     DP->>DP: 12. Deduct S$0.67 fee, credit Recipient S$135
-    DP-->>SP: 13. pacs.002 back via Destination IPS → NexusPay → Source IPS; Sender told
+    DP-->>SP: 13. pacs.002 back via Destination IPS → NexusPay → Source IPS, Sender told
     N-->>FX: Payment notification (callback)
 ```
 
