@@ -24,7 +24,7 @@ import org.xml.sax.SAXParseException;
 
 /**
  * Validates Nexus ISO 20022 messages against the restrictive Nexus XSDs. The profile is chosen
- * from the {@code Document} namespace and the direction, as in {@code contracts/tools/validate.py}.
+ * from the {@code Document} namespace and the direction, as in {@code tools/validate.py}.
  * Uses only the JDK ({@code javax.xml.validation}). Instances are thread-safe; compiled schemas
  * are cached. External DTDs and schemas are never fetched.
  *
@@ -47,7 +47,7 @@ public final class XsdValidator {
         return load(m -> XsdValidator.class.getClassLoader().getResource(CLASSPATH_DIR + m.xsdFileName()));
     }
 
-    /** Loads the XSDs from a directory, e.g. {@code contracts/xsd}. */
+    /** Loads the XSDs from a directory, e.g. {@code contracts/src/main/resources/nexus/xsd}. */
     public static XsdValidator load(java.nio.file.Path xsdDir) {
         return load(m -> {
             try {

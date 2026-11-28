@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 class ContractsTest {
 
     private static final XsdValidator VALIDATOR = XsdValidator.load();
-    private static final Path SAMPLES = Path.of(System.getProperty("nexus.samples", "../samples"));
+    private static final Path SAMPLES = Path.of(System.getProperty("nexus.samples", "src/test/resources/samples"));
 
     private static byte[] sample(NexusMessage m) throws IOException {
         String name = m.messageName() + "_" + m.direction().name().toLowerCase() + ".xml";

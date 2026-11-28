@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 /** Round-trips a sample through the generated JAXB classes. */
 class IsoXmlTest {
 
-    private static final Path SAMPLES = Path.of(System.getProperty("nexus.samples", "../samples"));
+    private static final Path SAMPLES = Path.of(System.getProperty("nexus.samples", "src/test/resources/samples"));
 
     @Test
     void pacs008RoundTrip() throws Exception {

@@ -9,7 +9,5 @@ dependencyResolutionManagement {
     repositories { mavenCentral() }
 }
 
-// Shared Nexus data contract (Java 25 library over the 17 Nexus XSDs).
-includeBuild("contracts/java")
-
-include("service")
+// contracts: the nexuspay-contracts library (Nexus XSDs + Java); service: the Spring Boot app.
+include("contracts", "service")

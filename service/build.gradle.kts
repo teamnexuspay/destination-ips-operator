@@ -12,8 +12,8 @@ dependencies {
     testImplementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
     developmentOnly(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
 
-    // Nexus data contract from contracts/java (substituted by includeBuild).
-    implementation(libs.nexuspay.contracts)
+    // Nexus data contract: the contracts/ module of this repo.
+    implementation(project(":contracts"))
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.validation)
@@ -45,5 +45,5 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.test {
     useJUnitPlatform()
     // Contract tests read the shared samples.
-    systemProperty("nexus.samples", rootProject.layout.projectDirectory.dir("contracts/samples").asFile.absolutePath)
+    systemProperty("nexus.samples", rootProject.layout.projectDirectory.dir("contracts/src/test/resources/samples").asFile.absolutePath)
 }

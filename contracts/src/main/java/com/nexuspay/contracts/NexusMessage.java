@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The 17 Nexus message profiles, one per restrictive XSD in {@code contracts/xsd}.
+ * The 17 Nexus message profiles, one per restrictive XSD in {@code src/main/resources/nexus/xsd}.
  * {@code idType} is the 4-character type used in the 35-character Message ID
  * ({@code YYYYMMDD NX <type> <purpose> <seq8> <sender11> X}); admi messages have none.
  */

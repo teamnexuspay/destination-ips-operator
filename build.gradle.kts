@@ -1,4 +1,4 @@
-// Root build: no code here. The application is in service/, the contract library in contracts/java.
+// Root build: no code here. Modules: contracts/ (nexuspay-contracts library) and service/ (Spring Boot app).
 plugins {
     alias(libs.plugins.spring.boot) apply false
 }

@@ -1,16 +1,16 @@
+// nexuspay-contracts: Java 25 library over the 17 Nexus XSDs, shared by every NexusPay participant.
+//   src/main/resources/nexus/xsd/    the restrictive Nexus XSDs (also shipped in the jar)
+//   src/test/resources/samples/      one schema-valid sample message per XSD
 plugins {
     `java-library`
 }
 
-group = "com.nexuspay"
-version = "0.1.0"
+base { archivesName = "nexuspay-contracts" }
 
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
     withSourcesJar()
 }
-
-repositories { mavenCentral() }
 
 // xjc runs from its own configuration so it never leaks onto the runtime classpath.
 val xjc: Configuration by configurations.creating
@@ -22,13 +22,12 @@ dependencies {
     xjc(libs.jaxb.runtime)
 
     testImplementation(platform(libs.junit.bom))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-// ../xsd and ../samples are the shared contract files (contracts/xsd, contracts/samples).
-val xsdDir = layout.projectDirectory.dir("../xsd")
-val samplesDir = layout.projectDirectory.dir("../samples")
+val xsdDir = layout.projectDirectory.dir("src/main/resources/nexus/xsd")
+val samplesDir = layout.projectDirectory.dir("src/test/resources/samples")
 val generatedDir = layout.buildDirectory.dir("generated/sources/xjc/java/main")
 
 // One xjc run per XSD: the inbound and outbound profiles of a message share a namespace,
@@ -60,11 +59,6 @@ val generateJaxb by tasks.registering {
 sourceSets.main { java.srcDir(generatedDir) }
 tasks.compileJava { dependsOn(generateJaxb) }
 tasks.named("sourcesJar") { dependsOn(generateJaxb) }
-
-// The XSDs ship inside the jar so services validate with XsdValidator.load() and no file paths.
-tasks.processResources {
-    from(xsdDir) { into("nexus/xsd") }
-}
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"

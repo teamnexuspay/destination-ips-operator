@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 /** Fast check (no Spring, no database) that the contract library and the shared samples agree. */
 class ContractSamplesTest {
 
-    private static final Path SAMPLES = Path.of(System.getProperty("nexus.samples", "../contracts/samples"));
+    private static final Path SAMPLES = Path.of(System.getProperty("nexus.samples", "../contracts/src/test/resources/samples"));
 
     @Test
     void everySampleValidates() throws Exception {

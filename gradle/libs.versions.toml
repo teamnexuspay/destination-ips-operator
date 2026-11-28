@@ -2,12 +2,18 @@
         [versions]
         spring-boot = "4.1.1"
         springdoc = "3.1.1"
-        nexuspay-contracts = "0.1.0"
+        jaxb = "4.0.9"
+jaxb-api = "4.0.2"
+junit = "5.13.4"
 fabric-gateway = "1.7.1"
 grpc = "1.85.1"
 
         [libraries]
-        nexuspay-contracts = { module = "com.nexuspay:nexuspay-contracts", version.ref = "nexuspay-contracts" }
+        jaxb-api = { module = "jakarta.xml.bind:jakarta.xml.bind-api", version.ref = "jaxb-api" }
+jaxb-runtime = { module = "org.glassfish.jaxb:jaxb-runtime", version.ref = "jaxb" }
+jaxb-xjc = { module = "org.glassfish.jaxb:jaxb-xjc", version.ref = "jaxb" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
         spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
         spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
         spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
