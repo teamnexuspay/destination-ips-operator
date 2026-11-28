@@ -1,11 +1,12 @@
 spring:
   application:
     name: destination-ips-operator
-  # Matches compose.yaml. Under `bootRun`, Docker Compose support supplies the connection instead.
+  # Local default matches compose.yaml (and `bootRun` supplies it through Docker Compose support).
+  # In the cloud set DB_URL, DB_USERNAME and DB_PASSWORD (the password from a secret).
   datasource:
-    url: jdbc:postgresql://localhost:5437/destination_ips_operator
-    username: nexuspay
-    password: nexuspay
+    url: ${DB_URL:jdbc:postgresql://localhost:5437/destination_ips_operator}
+    username: ${DB_USERNAME:nexuspay}
+    password: ${DB_PASSWORD:nexuspay}
   flyway:
     locations: classpath:db/migration
   threads:
@@ -13,19 +14,28 @@ spring:
       enabled: true
 
 server:
-  port: 8085
+  # PORT is set by platforms such as Cloud Run; 8085 otherwise.
+  port: ${PORT:8085}
+  # Behind a cloud load balancer: trust X-Forwarded-* for scheme, host and client IP.
+  forward-headers-strategy: framework
 
 management:
   endpoints:
     web:
       exposure:
         include: health, info
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness for the platform's probes.
+      probes:
+        enabled: true
 
 springdoc:
   api-docs:
     path: /v3/api-docs
 
-# Direct participant: mTLS to the NexusPay gateway and Fabric identity. Fill in per environment.
+# Direct participant: mTLS to the NexusPay gateway and Fabric identity. Fill in per environment;
+# in the cloud, mount the certificate and key from a secret (e.g. at /etc/nexuspay/certs) and point these at it.
 # spring.ssl.bundle.pem.nexuspay:
 #   keystore.certificate: file:certs/client.crt
 #   keystore.private-key: file:certs/client.key

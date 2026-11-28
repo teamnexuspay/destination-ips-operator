@@ -1,0 +1,19 @@
+# Only gradle files, contracts/ and service/ are needed to build the image.
+.git
+.github
+.idea
+.vscode
+*.iml
+**/build
+**/.gradle
+.kotlin
+docs
+ui
+compose.yaml
+**/*.md
+contracts/tools
+contracts/csv
+.env
+**/*.p12
+**/*.jks
+**/*.key

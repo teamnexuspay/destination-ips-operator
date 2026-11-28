@@ -77,6 +77,11 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
+// Fixed name so the Dockerfile can find it.
+tasks.bootJar {
+    archiveFileName = "application.jar"
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.compilerArgs.add("-parameters")
