@@ -14,8 +14,7 @@ Part of the **NexusPay** proof of concept: a multilateral instant cross-border p
 
 | Repo | Participant |
 |---|---|
-| [`nexuspay-gateway`](https://github.com/teamnexuspay/nexuspay-gateway) | Ledger platform (Drunix, a Hyperledger Fabric fork) and NexusPay network configuration |
-| [`nexuspay-hub`](https://github.com/teamnexuspay/nexuspay-hub) | NexusPay hub: gateway service and `nexuspay` chaincode |
+| [`nexuspay-gateway`](https://github.com/teamnexuspay/nexuspay-gateway) | NexusPay hub: Drunix ledger platform (a Hyperledger Fabric fork), the `nexuspay` chaincode, the Source and Destination Gateways and the network configuration ([`nexuspay-network/`](https://github.com/teamnexuspay/nexuspay-gateway/tree/main/nexuspay-network)) |
 | [`source-psp`](https://github.com/teamnexuspay/source-psp) | Source PSP |
 | [`source-ips-operator`](https://github.com/teamnexuspay/source-ips-operator) | Source IPS Operator |
 | [`fxp`](https://github.com/teamnexuspay/fxp) | FX Provider (FXP) |
