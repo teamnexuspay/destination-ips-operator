@@ -68,8 +68,9 @@ DOCS = {
   optional=["FctvIntrBkSttlmDt"]),
  "acmt.023.001.04_Nexus_inbound": dict(values={"Assgnmt/MsgId": msgid("AC23"),
     "Assgnr/Agt/FinInstnId/BICFI": "SRCPDEFFXXX", "Assgne/Agt/FinInstnId/BICFI": "NXGWSGSGXXX",
-    "Vrfctn/Id": "20261128SIPSDEFFXXXSRCPDEFFXXX00001", "Prxy/Tp/Cd": "MBNO", "Prxy/Id": "+65-91234567", "PtyAndAcctId/Agt/FinInstnId/BICFI": "DIPSSGSGXXX", "PtyAndAcctId/Agt/FinInstnId/PstlAdr/Ctry": "SG", "Cretr/Pty/Id/OrgId/Othr/Id": "SRCPDEFFXXX", "Cretr/Pty/Nm": "Source PSP AG", "SchmeNm/Cd": "BANK", "Ctry": "DE"},
-  choose={"PtyAndAcctId/Acct": "Prxy"}, optional=["Agt/FinInstnId/PstlAdr", "Agt/FinInstnId/PstlAdr/Ctry"]),
+    "Vrfctn/Id": "20261128SIPSDEFFXXXSRCPDEFFXXX00001", "Prxy/Tp/Cd": "MBNO", "Prxy/Id": "+65-91234567", "PtyAndAcctId/Agt/FinInstnId/PstlAdr/Ctry": "SG", "Cretr/Pty/Id/OrgId/Othr/Id": "SRCPDEFFXXX", "Cretr/Pty/Nm": "Source PSP AG", "SchmeNm/Cd": "BANK", "Ctry": "DE"},
+  choose={"PtyAndAcctId/Acct": "Prxy"}, optional=["Agt/FinInstnId/PstlAdr", "Agt/FinInstnId/PstlAdr/Ctry"],
+  drop=["PtyAndAcctId/Agt/FinInstnId/BICFI"]),   # proxy lookup: only the destination country is known
  "acmt.023.001.04_Nexus_outbound": dict(values={"Assgnmt/MsgId": msgid("AC23", sender=NEXUS),
     "Assgnr/Agt/FinInstnId/BICFI": "NXGWSGSGXXX", "Assgne/Agt/FinInstnId/BICFI": "DIPSSGSGXXX",
     "Vrfctn/Id": "20261128SIPSDEFFXXXSRCPDEFFXXX00001", "Prxy/Tp/Cd": "MBNO", "Prxy/Id": "+65-91234567", "PtyAndAcctId/Agt/FinInstnId/BICFI": "DIPSSGSGXXX", "PtyAndAcctId/Agt/FinInstnId/PstlAdr/Ctry": "SG", "Cretr/Pty/Id/OrgId/Othr/Id": "SRCPDEFFXXX", "Cretr/Pty/Nm": "Source PSP AG", "SchmeNm/Cd": "BANK", "Ctry": "DE"},
@@ -208,6 +209,10 @@ ok = True
 for name, cfg in DOCS.items():
     xsd = os.path.join(XSD_DIR, name + ".xsd")
     tree = build(xsd, cfg)
+    for path in cfg.get("drop", []):   # optional elements the generator would otherwise fill
+        for e in tree.getroot().iter("{*}" + path.split("/")[-1]):
+            if "/".join(a.tag.split("}")[1] for a in reversed(list(e.iterancestors()))).endswith("/".join(path.split("/")[:-1])):
+                e.getparent().remove(e)
     schema = etree.XMLSchema(etree.parse(xsd))
     out = os.path.join(OUT, name.replace("_Nexus_", "_") + ".xml")
     tree.write(out, pretty_print=True, xml_declaration=True, encoding="UTF-8")
