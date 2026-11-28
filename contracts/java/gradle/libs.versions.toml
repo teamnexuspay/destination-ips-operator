@@ -1,0 +1,10 @@
+[versions]
+jaxb = "4.0.9"
+jaxb-api = "4.0.2"
+junit = "5.13.4"
+
+[libraries]
+jaxb-api = { module = "jakarta.xml.bind:jakarta.xml.bind-api", version.ref = "jaxb-api" }
+jaxb-runtime = { module = "org.glassfish.jaxb:jaxb-runtime", version.ref = "jaxb" }
+jaxb-xjc = { module = "org.glassfish.jaxb:jaxb-xjc", version.ref = "jaxb" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }

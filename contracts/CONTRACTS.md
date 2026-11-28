@@ -19,7 +19,7 @@ Generated from **Nexus Message Specifications** (`2026-10-29-Nexus-Message-Speci
 
 ## XSD schemas (17) and sample messages
 
-The restrictive Nexus XSDs are in [`xsd/`](xsd/). **inbound** = IPSO → Nexus, **outbound** = Nexus → IPSO. Each one has a schema-valid sample in [`samples/`](samples/), built from the spec's worked example (EUR → SGD, €100 debited, €1.50 Source PSP fee, rate 1.37740000, S$135.67 converted, S$0.67 Destination PSP fee, S$135 credited). Validate any message with `python contracts/tools/validate.py inbound|outbound file.xml`; rebuild the samples with `python contracts/tools/gen_samples.py`.
+The restrictive Nexus XSDs are in [`xsd/`](xsd/). **inbound** = IPSO → Nexus, **outbound** = Nexus → IPSO. Each one has a schema-valid sample in [`samples/`](samples/), built from the spec's worked example (EUR → SGD, €100 debited, €1.50 Source PSP fee, rate 1.37740000, S$135.67 converted, S$0.67 Destination PSP fee, S$135 credited). Validate any message with `python contracts/tools/validate.py inbound|outbound file.xml`; rebuild the samples with `python contracts/tools/gen_samples.py`. From Java 25 code, use the `nexuspay-contracts` library in [`java/`](java/README.md): generated JAXB classes, XSD validation, and the ID, rate, timestamp and status rules.
 
 | Schema | Direction | Leg / use | Message ID type + purpose | Sample | Published |
 |---|---|---|---|---|---|

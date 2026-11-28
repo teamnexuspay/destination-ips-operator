@@ -164,21 +164,59 @@ An XSD failure is refused at the gateway with **HTTP 400**; after **HTTP 202**, 
 | Async semantics | `202 Accepted` means "received for processing", never "payment succeeded". The business answer arrives later as its own message. An XSD failure is refused with **HTTP 400**. |
 | Personal data | Keep it out of logs and reports; operations APIs never return personal data. |
 
-## 10. Suggested repository layout
+## 10. Technology stack and repository layout
+
+Java 25 service; a direct Fabric participant. The stack is the same in every NexusPay participant repo, so code and people can move between them.
+
+| Area | Choice |
+|---|---|
+| Language | **Java 25** (LTS); records, sealed types and virtual threads are fine to use. |
+| Build | **Gradle 9.4** through the wrapper (`./gradlew`), Kotlin DSL, versions in `gradle/libs.versions.toml`. No Maven. |
+| Framework | **Spring Boot 4.0** (Spring Framework 7): web, validation, actuator, security. |
+| ISO 20022 | **`nexuspay-contracts`** in `contracts/java` (see below): Java classes generated from the 17 Nexus XSDs with JAXB 4, plus XSD validation and the Nexus rules. |
+| Calls to NexusPay | Spring `RestClient` over **mTLS** (Spring Boot SSL bundles), OAuth2 client credentials (`spring-boot-starter-oauth2-client`), RFC 9421 signatures (`rsa-pss-sha512`) and `Content-Digest: sha-512` written with the JDK's `java.security`. |
+| Fabric | Hyperledger **Fabric Gateway client for Java** `org.hyperledger.fabric:fabric-gateway` 1.7.x, with an explicit gRPC transport (`io.grpc:grpc-netty-shaded`), which recent releases require. Used with this organisation's MSP identity for ledger reads such as Track and Trace and quotes. Fabric CA issues the identities. |
+| Data | PostgreSQL 18 with Flyway migrations. |
+| Tests | JUnit 5, Testcontainers (PostgreSQL), and contract tests that replay `contracts/samples`. |
+| Local run | Docker Compose (`compose.yaml`). |
+
+**Layout**
 
 ```text
 destination-ips-operator/
-├── endpoints/      # hosted ISO 20022 endpoints + heartbeat/health
-├── gateway-client/ # replies + Operations API (mTLS, OAuth2, RFC 9421)
-├── proxy/          # PDO adapter, masking
-├── settlement/     # simulated domestic ledger (SAP, PSP)
-├── translation/
-├── iso20022/
-├── test/
+├── settings.gradle.kts        # includeBuild("contracts/java"), include("service")
+├── build.gradle.kts           # Java 25 toolchain for every subproject
+├── gradle/libs.versions.toml  # one place for versions
+├── gradlew, gradlew.bat, gradle/wrapper/
+├── compose.yaml               # PostgreSQL + the service
+├── contracts/                 # XSDs, samples, CONTRACTS.md (unchanged)
+│   └── java/                  # nexuspay-contracts library (Java 25, Gradle)
+├── service/                   # Spring Boot 4 application
+│   └── src/main/java/com/nexuspay/destips/
+│       ├── endpoints/      # hosted ISO 20022 endpoints + heartbeat/health
+│       ├── gatewayclient/  # replies + Operations API (mTLS, OAuth2, RFC 9421)
+│       ├── proxy/          # PDO adapter, masking
+│       ├── settlement/     # simulated domestic ledger (SAP, PSP)
+│       └── translation/    # domestic <-> ISO 20022 mapping, code tables
 └── docs/
 ```
 
-Language is not fixed yet (Go or Node.js/TypeScript both fit Fabric well). Keep ISO 20022 handling behind one `iso20022/` module so XSD validation and message building are shared and testable.
+**Build and run**
+
+```bash
+./gradlew build              # generates the JAXB classes, compiles, runs all tests
+./gradlew :service:bootRun   # starts the service
+```
+
+**The contracts library.** `contracts/java` is a Gradle build of its own (group `com.nexuspay`, name `nexuspay-contracts`). The service uses it with `includeBuild("contracts/java")` in `settings.gradle.kts` and `implementation("com.nexuspay:nexuspay-contracts:0.1.0")`. It gives you:
+
+- generated classes per XSD, e.g. `com.nexuspay.contracts.iso.pacs008.inbound.Document`, read and written with `IsoXml.read` / `IsoXml.write` (both validate against the XSD);
+- `XsdValidator`: picks the XSD from the message namespace and direction (an invalid inbound message means HTTP 400);
+- `MessageIds`, `VerificationIds`, `Uetrs`, `NexusTime`: the 35-character IDs, UUID v4 and UTC millisecond timestamps;
+- `ExchangeRates`: exactly 8 decimals for `PreAgrdXchgRate`, and destination amount rounded half-up (EUR 98.50 × 1.37740000 = SGD 135.67);
+- `PaymentStatus`: the pacs.002 statuses and how Nexus forwards them (ACWP becomes ACCC; PDNG is not forwarded).
+
+The same library is copied into every participant repo. When the shared rules change, update all of them together, or later publish it once (for example to GitHub Packages) and depend on the published version.
 
 ## 11. Milestones
 
