@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: destination-ips-operator-backend
+  namespace: destination-ips-operator
+  labels:
+    app: destination-ips-operator-backend
+spec:
+  selector:
+    app: destination-ips-operator-backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+  type: ClusterIP
