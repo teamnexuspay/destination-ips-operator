@@ -1,0 +1,1899 @@
+# Contract for destination-ips-operator, with samples. Every XML sample passes its Nexus XSD (OpenApiContractTest).
+openapi: 3.1.0
+info:
+  title: destination-ips-operator
+  version: 0.1.0
+  description: |-
+    Destination IPS operator (Singapore, FAST, in the worked example) for NexusPay, the BIS Project Nexus prototype (spec 11.4, 11.7).
+
+    It hosts the endpoints the NexusPay destination gateway delivers to (`/iso20022/<message>`), runs the destination leg (Destination SAP review, Destination PSP acceptance, settlement) and answers NexusPay with its own messages (shown here as callbacks).
+
+    **Prototype stand-ins.** destination-sap and destination-psp are not built yet: with no `DESTINATION_SAP_URL` / `DESTINATION_PSP_URL` this operator simulates them from `nexuspay.simulation` (FX provider balances, recipient accounts, proxies). Setting a URL switches to the real service.
+
+    **Modes** (in-memory database in every profile)
+
+    | Mode | Marked by | Here |
+    |---|---|---|
+    | Mock | `X-Test-Mode: true` | Stubbed by the caller, never sent here: refused with 400 `TE004`. |
+    | Demo | `X-Demo-Mode: true` | Real processing in a separate demo book; every message it causes is marked demo too. |
+    | Live | no header | Real processing. |
+
+    Security (mTLS optional via `NEXUSPAY_SSL_BUNDLE`; OAuth2 and RFC 9421 signatures) is out of scope for the prototype.
+servers:
+- url: http://localhost:8085
+  description: Local (bootRun)
+tags:
+- name: Payments (from NexusPay)
+- name: Payment setup (from NexusPay)
+- name: Operations (from NexusPay)
+- name: Operations
+- name: Connectivity
+paths:
+  /iso20022/pacs008:
+    post:
+      tags:
+      - Payments (from NexusPay)
+      operationId: pacs008
+      summary: 'Step 6: the converted payment, to settle in Singapore'
+      description: |-
+        NexusPay delivers the transformed pacs.008 (destination currency, destination agents). This operator then:
+
+        1. checks the clearing system's currency (else RJCT `AM03`) and that the creditor agent is a member PSP (else `AGNT`);
+        2. **steps 7-8**: the Destination SAP reviews it for the FX provider. Simulated SAP (no `DESTINATION_SAP_URL`): the FX provider's account (`IntrmyAgt2Acct`) must exist (`AC03`) and hold the amount (`AM04`), which is reserved. Real SAP: see the *Destination SAP review* callback;
+        3. **steps 9-10**: the Destination PSP accepts it. Simulated PSP: the creditor account must exist (`AC03`) and be open (`AC04`). Real PSP: the *Destination PSP acceptance* callback;
+        4. **steps 11-12**: settles, SAP to PSP, and credits the recipient (the reservation is consumed);
+        5. **step 13**: sends a pacs.002 to NexusPay: ACCC with the settlement date, or RJCT with the reason; `InstgAgt` is whoever decided (SAP or PSP), `InstdAgt` the Source PSP.
+
+        A rejection or cancellation moves no money. A participant that does not answer in time rejects with `AB06` (SAP) or `AB05` (PSP), well inside NexusPay's 60 s. One payment per UETR: a repeat (same Message ID) or a second pacs.008 for the same UETR is never credited.
+      parameters:
+      - $ref: '#/components/parameters/DemoMode'
+      - $ref: '#/components/parameters/TestMode'
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            examples:
+              workedExample:
+                summary: SGD 135.67 to account 1234567890 at DSTPSGSGXXX, FX provider account FXPSGD0001
+                x-xsd: outbound
+                value: |
+                  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.13">
+                    <FIToFICstmrCdtTrf>
+                      <GrpHdr>
+                        <MsgId>20261128NXPS08100000001NXGWSGSGXXXX</MsgId>
+                        <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                        <NbOfTxs>1</NbOfTxs>
+                        <SttlmInf>
+                          <SttlmMtd>CLRG</SttlmMtd>
+                          <ClrSys>
+                            <Cd>FST</Cd>
+                          </ClrSys>
+                        </SttlmInf>
+                      </GrpHdr>
+                      <CdtTrfTxInf>
+                        <PmtId>
+                          <EndToEndId>E2E-20261128-0001</EndToEndId>
+                          <UETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</UETR>
+                        </PmtId>
+                        <IntrBkSttlmAmt Ccy="SGD">135.67</IntrBkSttlmAmt>
+                        <IntrBkSttlmDt>2026-11-28</IntrBkSttlmDt>
+                        <AddtlDtTm>
+                          <AccptncDtTm>2026-11-28T09:30:00.123Z</AccptncDtTm>
+                        </AddtlDtTm>
+                        <InstdAmt Ccy="EUR">100.00</InstdAmt>
+                        <AgrdRate>
+                          <UnitCcy>EUR</UnitCcy>
+                          <QtdCcy>SGD</QtdCcy>
+                          <PreAgrdXchgRate>1.37740000</PreAgrdXchgRate>
+                          <QtnDtTm>2026-11-28T09:30:00.123Z</QtnDtTm>
+                          <QtId>a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d</QtId>
+                          <FXAgt>
+                            <FinInstnId>
+                              <BICFI>FXPRGB2LXXX</BICFI>
+                            </FinInstnId>
+                          </FXAgt>
+                        </AgrdRate>
+                        <ChrgBr>DEBT</ChrgBr>
+                        <ChrgsInf>
+                          <Amt Ccy="EUR">1.50</Amt>
+                          <Agt>
+                            <FinInstnId>
+                              <BICFI>SRCPDEFFXXX</BICFI>
+                            </FinInstnId>
+                          </Agt>
+                        </ChrgsInf>
+                        <ChrgsInf>
+                          <Amt Ccy="SGD">0.67</Amt>
+                          <Agt>
+                            <FinInstnId>
+                              <BICFI>DSTPSGSGXXX</BICFI>
+                            </FinInstnId>
+                          </Agt>
+                        </ChrgsInf>
+                        <PrvsInstgAgt1>
+                          <FinInstnId>
+                            <BICFI>SRCSDEFFXXX</BICFI>
+                          </FinInstnId>
+                        </PrvsInstgAgt1>
+                        <PrvsInstgAgt1Acct>
+                          <Id>
+                            <Othr>
+                              <Id>FXPEUR0001</Id>
+                            </Othr>
+                          </Id>
+                        </PrvsInstgAgt1Acct>
+                        <InstgAgt>
+                          <FinInstnId>
+                            <BICFI>DSTSSGSGXXX</BICFI>
+                          </FinInstnId>
+                        </InstgAgt>
+                        <InstdAgt>
+                          <FinInstnId>
+                            <BICFI>DSTPSGSGXXX</BICFI>
+                          </FinInstnId>
+                        </InstdAgt>
+                        <IntrmyAgt2>
+                          <FinInstnId>
+                            <BICFI>DSTSSGSGXXX</BICFI>
+                          </FinInstnId>
+                        </IntrmyAgt2>
+                        <IntrmyAgt2Acct>
+                          <Id>
+                            <Othr>
+                              <Id>FXPSGD0001</Id>
+                            </Othr>
+                          </Id>
+                        </IntrmyAgt2Acct>
+                        <Dbtr>
+                          <Nm>Anna Schmidt</Nm>
+                          <PstlAdr>
+                            <TwnNm>Berlin</TwnNm>
+                            <Ctry>DE</Ctry>
+                          </PstlAdr>
+                        </Dbtr>
+                        <DbtrAcct>
+                          <Id>
+                            <IBAN>DE89370400440532013000</IBAN>
+                          </Id>
+                        </DbtrAcct>
+                        <DbtrAgt>
+                          <FinInstnId>
+                            <BICFI>SRCPDEFFXXX</BICFI>
+                          </FinInstnId>
+                        </DbtrAgt>
+                        <CdtrAgt>
+                          <FinInstnId>
+                            <BICFI>DSTPSGSGXXX</BICFI>
+                          </FinInstnId>
+                        </CdtrAgt>
+                        <Cdtr>
+                          <Nm>Tan Wei Ling</Nm>
+                          <PstlAdr>
+                            <TwnNm>Singapore</TwnNm>
+                            <Ctry>SG</Ctry>
+                          </PstlAdr>
+                        </Cdtr>
+                        <CdtrAcct>
+                          <Id>
+                            <Othr>
+                              <Id>1234567890</Id>
+                            </Othr>
+                          </Id>
+                        </CdtrAcct>
+                      </CdtTrfTxInf>
+                    </FIToFICstmrCdtTrf>
+                  </Document>
+      responses:
+        '202':
+          description: 'Received for processing (or a repeat, recognised by Message ID: `note` DUPLICATE). The business answer comes later as
+            its own message.'
+          headers:
+            X-Demo-Mode:
+              schema:
+                type: boolean
+              description: Echoes the mode the message was taken in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+              example:
+                status: ACCEPTED_FOR_PROCESSING
+                reference: 20261128NXPS08100000001NXGWSGSGXXXX
+        '400':
+          description: Fails its Nexus outbound XSD; or X-Test-Mode was sent (TE004).
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE001
+                name: INVALID_REQUEST
+                description: 'pacs.008.001.13 outbound fails its Nexus XSD: line 1:1 cvc-elt.1.a: Cannot find the declaration of element ''Document''.'
+              schema:
+                $ref: '#/components/schemas/Error'
+      callbacks:
+        destinationSapReview:
+          DESTINATION_SAP_URL/iso20022/pacs008:
+            post:
+              summary: 'Steps 7-8: the Destination SAP reviews the payment (only when DESTINATION_SAP_URL is set)'
+              description: 'Synchronous, timeout `DESTINATION_SAP_TIMEOUT` (5 s). 2xx accepts unless the body is a pacs.002 with `TxSts` RJCT
+                (its reason is used). Non-2xx or no answer: RJCT `AB06`. Afterwards the final pacs.002 is POSTed to `DESTINATION_SAP_URL/iso20022/pacs002`.'
+              requestBody:
+                required: true
+                content:
+                  application/xml:
+                    schema:
+                      type: string
+                    examples:
+                      payment:
+                        summary: The pacs.008 as NexusPay delivered it
+                        x-xsd: outbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.13">
+                            <FIToFICstmrCdtTrf>
+                              <GrpHdr>
+                                <MsgId>20261128NXPS08100000001NXGWSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                                <NbOfTxs>1</NbOfTxs>
+                                <SttlmInf>
+                                  <SttlmMtd>CLRG</SttlmMtd>
+                                  <ClrSys>
+                                    <Cd>FST</Cd>
+                                  </ClrSys>
+                                </SttlmInf>
+                              </GrpHdr>
+                              <CdtTrfTxInf>
+                                <PmtId>
+                                  <EndToEndId>E2E-20261128-0001</EndToEndId>
+                                  <UETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</UETR>
+                                </PmtId>
+                                <IntrBkSttlmAmt Ccy="SGD">135.67</IntrBkSttlmAmt>
+                                <IntrBkSttlmDt>2026-11-28</IntrBkSttlmDt>
+                                <AddtlDtTm>
+                                  <AccptncDtTm>2026-11-28T09:30:00.123Z</AccptncDtTm>
+                                </AddtlDtTm>
+                                <InstdAmt Ccy="EUR">100.00</InstdAmt>
+                                <AgrdRate>
+                                  <UnitCcy>EUR</UnitCcy>
+                                  <QtdCcy>SGD</QtdCcy>
+                                  <PreAgrdXchgRate>1.37740000</PreAgrdXchgRate>
+                                  <QtnDtTm>2026-11-28T09:30:00.123Z</QtnDtTm>
+                                  <QtId>a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d</QtId>
+                                  <FXAgt>
+                                    <FinInstnId>
+                                      <BICFI>FXPRGB2LXXX</BICFI>
+                                    </FinInstnId>
+                                  </FXAgt>
+                                </AgrdRate>
+                                <ChrgBr>DEBT</ChrgBr>
+                                <ChrgsInf>
+                                  <Amt Ccy="EUR">1.50</Amt>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>SRCPDEFFXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </ChrgsInf>
+                                <ChrgsInf>
+                                  <Amt Ccy="SGD">0.67</Amt>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>DSTPSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </ChrgsInf>
+                                <PrvsInstgAgt1>
+                                  <FinInstnId>
+                                    <BICFI>SRCSDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </PrvsInstgAgt1>
+                                <PrvsInstgAgt1Acct>
+                                  <Id>
+                                    <Othr>
+                                      <Id>FXPEUR0001</Id>
+                                    </Othr>
+                                  </Id>
+                                </PrvsInstgAgt1Acct>
+                                <InstgAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTSSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstgAgt>
+                                <InstdAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTPSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstdAgt>
+                                <IntrmyAgt2>
+                                  <FinInstnId>
+                                    <BICFI>DSTSSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </IntrmyAgt2>
+                                <IntrmyAgt2Acct>
+                                  <Id>
+                                    <Othr>
+                                      <Id>FXPSGD0001</Id>
+                                    </Othr>
+                                  </Id>
+                                </IntrmyAgt2Acct>
+                                <Dbtr>
+                                  <Nm>Anna Schmidt</Nm>
+                                  <PstlAdr>
+                                    <TwnNm>Berlin</TwnNm>
+                                    <Ctry>DE</Ctry>
+                                  </PstlAdr>
+                                </Dbtr>
+                                <DbtrAcct>
+                                  <Id>
+                                    <IBAN>DE89370400440532013000</IBAN>
+                                  </Id>
+                                </DbtrAcct>
+                                <DbtrAgt>
+                                  <FinInstnId>
+                                    <BICFI>SRCPDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </DbtrAgt>
+                                <CdtrAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTPSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </CdtrAgt>
+                                <Cdtr>
+                                  <Nm>Tan Wei Ling</Nm>
+                                  <PstlAdr>
+                                    <TwnNm>Singapore</TwnNm>
+                                    <Ctry>SG</Ctry>
+                                  </PstlAdr>
+                                </Cdtr>
+                                <CdtrAcct>
+                                  <Id>
+                                    <Othr>
+                                      <Id>1234567890</Id>
+                                    </Othr>
+                                  </Id>
+                                </CdtrAcct>
+                              </CdtTrfTxInf>
+                            </FIToFICstmrCdtTrf>
+                          </Document>
+              responses:
+                '200':
+                  description: Accept (any 2xx without RJCT) or reject.
+                  content:
+                    application/xml:
+                      schema:
+                        type: string
+                      examples:
+                        rejected:
+                          summary: Rejected for lack of funds
+                          x-xsd: inbound
+                          value: |
+                            <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+                              <FIToFIPmtStsRpt>
+                                <GrpHdr>
+                                  <MsgId>20261128NXPS02100000001DIPSSGSGXXXX</MsgId>
+                                  <CreDtTm>2026-11-28T09:30:01.234Z</CreDtTm>
+                                </GrpHdr>
+                                <TxInfAndSts>
+                                  <OrgnlGrpInf>
+                                    <OrgnlMsgId>20261128NXPS08100000001NXGWSGSGXXXX</OrgnlMsgId>
+                                    <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                                  </OrgnlGrpInf>
+                                  <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                                  <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                  <TxSts>RJCT</TxSts>
+                                  <StsRsnInf>
+                                    <Rsn>
+                                      <Cd>AM04</Cd>
+                                    </Rsn>
+                                  </StsRsnInf>
+                                  <InstgAgt>
+                                    <FinInstnId>
+                                      <BICFI>DSTSSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </InstgAgt>
+                                  <InstdAgt>
+                                    <FinInstnId>
+                                      <BICFI>SRCPDEFFXXX</BICFI>
+                                    </FinInstnId>
+                                  </InstdAgt>
+                                </TxInfAndSts>
+                              </FIToFIPmtStsRpt>
+                            </Document>
+        destinationPspAcceptance:
+          DESTINATION_PSP_URL/iso20022/pacs008:
+            post:
+              summary: 'Steps 9-10: the Destination PSP accepts the payment (only for a PSP with a URL)'
+              description: 'Same contract as the SAP review; timeout `DESTINATION_PSP_TIMEOUT` (10 s), no answer: `AB05`. The final status follows
+                at `/iso20022/pacs002`.'
+              requestBody:
+                required: true
+                content:
+                  application/xml:
+                    schema:
+                      type: string
+                    examples:
+                      payment:
+                        summary: The pacs.008
+                        x-xsd: outbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.13">
+                            <FIToFICstmrCdtTrf>
+                              <GrpHdr>
+                                <MsgId>20261128NXPS08100000001NXGWSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                                <NbOfTxs>1</NbOfTxs>
+                                <SttlmInf>
+                                  <SttlmMtd>CLRG</SttlmMtd>
+                                  <ClrSys>
+                                    <Cd>FST</Cd>
+                                  </ClrSys>
+                                </SttlmInf>
+                              </GrpHdr>
+                              <CdtTrfTxInf>
+                                <PmtId>
+                                  <EndToEndId>E2E-20261128-0001</EndToEndId>
+                                  <UETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</UETR>
+                                </PmtId>
+                                <IntrBkSttlmAmt Ccy="SGD">135.67</IntrBkSttlmAmt>
+                                <IntrBkSttlmDt>2026-11-28</IntrBkSttlmDt>
+                                <AddtlDtTm>
+                                  <AccptncDtTm>2026-11-28T09:30:00.123Z</AccptncDtTm>
+                                </AddtlDtTm>
+                                <InstdAmt Ccy="EUR">100.00</InstdAmt>
+                                <AgrdRate>
+                                  <UnitCcy>EUR</UnitCcy>
+                                  <QtdCcy>SGD</QtdCcy>
+                                  <PreAgrdXchgRate>1.37740000</PreAgrdXchgRate>
+                                  <QtnDtTm>2026-11-28T09:30:00.123Z</QtnDtTm>
+                                  <QtId>a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d</QtId>
+                                  <FXAgt>
+                                    <FinInstnId>
+                                      <BICFI>FXPRGB2LXXX</BICFI>
+                                    </FinInstnId>
+                                  </FXAgt>
+                                </AgrdRate>
+                                <ChrgBr>DEBT</ChrgBr>
+                                <ChrgsInf>
+                                  <Amt Ccy="EUR">1.50</Amt>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>SRCPDEFFXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </ChrgsInf>
+                                <ChrgsInf>
+                                  <Amt Ccy="SGD">0.67</Amt>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>DSTPSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </ChrgsInf>
+                                <PrvsInstgAgt1>
+                                  <FinInstnId>
+                                    <BICFI>SRCSDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </PrvsInstgAgt1>
+                                <PrvsInstgAgt1Acct>
+                                  <Id>
+                                    <Othr>
+                                      <Id>FXPEUR0001</Id>
+                                    </Othr>
+                                  </Id>
+                                </PrvsInstgAgt1Acct>
+                                <InstgAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTSSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstgAgt>
+                                <InstdAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTPSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstdAgt>
+                                <IntrmyAgt2>
+                                  <FinInstnId>
+                                    <BICFI>DSTSSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </IntrmyAgt2>
+                                <IntrmyAgt2Acct>
+                                  <Id>
+                                    <Othr>
+                                      <Id>FXPSGD0001</Id>
+                                    </Othr>
+                                  </Id>
+                                </IntrmyAgt2Acct>
+                                <Dbtr>
+                                  <Nm>Anna Schmidt</Nm>
+                                  <PstlAdr>
+                                    <TwnNm>Berlin</TwnNm>
+                                    <Ctry>DE</Ctry>
+                                  </PstlAdr>
+                                </Dbtr>
+                                <DbtrAcct>
+                                  <Id>
+                                    <IBAN>DE89370400440532013000</IBAN>
+                                  </Id>
+                                </DbtrAcct>
+                                <DbtrAgt>
+                                  <FinInstnId>
+                                    <BICFI>SRCPDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </DbtrAgt>
+                                <CdtrAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTPSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </CdtrAgt>
+                                <Cdtr>
+                                  <Nm>Tan Wei Ling</Nm>
+                                  <PstlAdr>
+                                    <TwnNm>Singapore</TwnNm>
+                                    <Ctry>SG</Ctry>
+                                  </PstlAdr>
+                                </Cdtr>
+                                <CdtrAcct>
+                                  <Id>
+                                    <Othr>
+                                      <Id>1234567890</Id>
+                                    </Othr>
+                                  </Id>
+                                </CdtrAcct>
+                              </CdtTrfTxInf>
+                            </FIToFICstmrCdtTrf>
+                          </Document>
+              responses:
+                '200':
+                  description: Accept or reject.
+                  content:
+                    application/xml:
+                      schema:
+                        type: string
+                      examples:
+                        rejected:
+                          summary: Account closed
+                          x-xsd: inbound
+                          value: |
+                            <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+                              <FIToFIPmtStsRpt>
+                                <GrpHdr>
+                                  <MsgId>20261128NXPS02100000001DIPSSGSGXXXX</MsgId>
+                                  <CreDtTm>2026-11-28T09:30:01.234Z</CreDtTm>
+                                </GrpHdr>
+                                <TxInfAndSts>
+                                  <OrgnlGrpInf>
+                                    <OrgnlMsgId>20261128NXPS08100000001NXGWSGSGXXXX</OrgnlMsgId>
+                                    <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                                  </OrgnlGrpInf>
+                                  <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                                  <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                  <TxSts>RJCT</TxSts>
+                                  <StsRsnInf>
+                                    <Rsn>
+                                      <Cd>AC04</Cd>
+                                    </Rsn>
+                                  </StsRsnInf>
+                                  <InstgAgt>
+                                    <FinInstnId>
+                                      <BICFI>DSTPSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </InstgAgt>
+                                  <InstdAgt>
+                                    <FinInstnId>
+                                      <BICFI>SRCPDEFFXXX</BICFI>
+                                    </FinInstnId>
+                                  </InstdAgt>
+                                </TxInfAndSts>
+                              </FIToFIPmtStsRpt>
+                            </Document>
+        statusToNexusPay:
+          https://nexuspay-gateway/v1/iso20022/pacs002:
+            post:
+              summary: 'Step 13: the payment status to NexusPay'
+              requestBody:
+                required: true
+                content:
+                  application/xml:
+                    schema:
+                      type: string
+                    examples:
+                      accc:
+                        summary: Settled
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+                            <FIToFIPmtStsRpt>
+                              <GrpHdr>
+                                <MsgId>20261128NXPS02100000001DIPSSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:01.234Z</CreDtTm>
+                              </GrpHdr>
+                              <TxInfAndSts>
+                                <OrgnlGrpInf>
+                                  <OrgnlMsgId>20261128NXPS08100000001NXGWSGSGXXXX</OrgnlMsgId>
+                                  <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                                </OrgnlGrpInf>
+                                <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                                <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                <TxSts>ACCC</TxSts>
+                                <FctvIntrBkSttlmDt>
+                                  <Dt>2026-11-28</Dt>
+                                </FctvIntrBkSttlmDt>
+                                <InstgAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTPSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstgAgt>
+                                <InstdAgt>
+                                  <FinInstnId>
+                                    <BICFI>SRCPDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </InstdAgt>
+                              </TxInfAndSts>
+                            </FIToFIPmtStsRpt>
+                          </Document>
+                      rjctPsp:
+                        summary: Rejected by the PSP (AC04, account closed)
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+                            <FIToFIPmtStsRpt>
+                              <GrpHdr>
+                                <MsgId>20261128NXPS02100000001DIPSSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:01.234Z</CreDtTm>
+                              </GrpHdr>
+                              <TxInfAndSts>
+                                <OrgnlGrpInf>
+                                  <OrgnlMsgId>20261128NXPS08100000001NXGWSGSGXXXX</OrgnlMsgId>
+                                  <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                                </OrgnlGrpInf>
+                                <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                                <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                <TxSts>RJCT</TxSts>
+                                <StsRsnInf>
+                                  <Rsn>
+                                    <Cd>AC04</Cd>
+                                  </Rsn>
+                                </StsRsnInf>
+                                <InstgAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTPSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstgAgt>
+                                <InstdAgt>
+                                  <FinInstnId>
+                                    <BICFI>SRCPDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </InstdAgt>
+                              </TxInfAndSts>
+                            </FIToFIPmtStsRpt>
+                          </Document>
+                      rjctSap:
+                        summary: Rejected by the SAP (AM04, FX provider short of funds)
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+                            <FIToFIPmtStsRpt>
+                              <GrpHdr>
+                                <MsgId>20261128NXPS02100000001DIPSSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:01.234Z</CreDtTm>
+                              </GrpHdr>
+                              <TxInfAndSts>
+                                <OrgnlGrpInf>
+                                  <OrgnlMsgId>20261128NXPS08100000001NXGWSGSGXXXX</OrgnlMsgId>
+                                  <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                                </OrgnlGrpInf>
+                                <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                                <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                <TxSts>RJCT</TxSts>
+                                <StsRsnInf>
+                                  <Rsn>
+                                    <Cd>AM04</Cd>
+                                  </Rsn>
+                                </StsRsnInf>
+                                <InstgAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTSSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstgAgt>
+                                <InstdAgt>
+                                  <FinInstnId>
+                                    <BICFI>SRCPDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </InstdAgt>
+                              </TxInfAndSts>
+                            </FIToFIPmtStsRpt>
+                          </Document>
+              responses:
+                '202':
+                  description: NexusPay took it; anything else is kept in /ops/outbox.
+  /iso20022/acmt023:
+    post:
+      tags:
+      - Payment setup (from NexusPay)
+      operationId: acmt023
+      summary: Proxy resolution or account verification
+      description: 'The proxy directory (simulated: `nexuspay.simulation.accounts`) resolves a proxy (Message ID purpose 1) or verifies an account
+        at a PSP (purpose 2). The acmt.024 carries the real name (Pty/Nm, for the Source PSP''s screening only) and a display name for the Sender
+        (Acct/Nm): the holder''s chosen one, or masked as in the spec (`W** L***`). Not found: `BE23` (proxy) or `AC01` (account); closed account:
+        `AC04`.'
+      parameters:
+      - $ref: '#/components/parameters/DemoMode'
+      - $ref: '#/components/parameters/TestMode'
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            examples:
+              proxy:
+                summary: Mobile number +65-91234567
+                x-xsd: outbound
+                value: |
+                  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:acmt.023.001.04">
+                    <IdVrfctnReq>
+                      <Assgnmt>
+                        <MsgId>20261128NXAC23100000001NXGWSGSGXXXX</MsgId>
+                        <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                        <Cretr>
+                          <Pty>
+                            <Nm>Source PSP AG</Nm>
+                            <Id>
+                              <OrgId>
+                                <Othr>
+                                  <Id>SRCPDEFFXXX</Id>
+                                  <SchmeNm>
+                                    <Cd>BANK</Cd>
+                                  </SchmeNm>
+                                </Othr>
+                              </OrgId>
+                            </Id>
+                          </Pty>
+                        </Cretr>
+                        <FrstAgt>
+                          <FinInstnId>
+                            <BICFI>SRCPDEFFXXX</BICFI>
+                          </FinInstnId>
+                        </FrstAgt>
+                        <Assgnr>
+                          <Agt>
+                            <FinInstnId>
+                              <BICFI>NXGWSGSGXXX</BICFI>
+                            </FinInstnId>
+                          </Agt>
+                        </Assgnr>
+                        <Assgne>
+                          <Agt>
+                            <FinInstnId>
+                              <BICFI>DIPSSGSGXXX</BICFI>
+                              <PstlAdr>
+                                <Ctry>DE</Ctry>
+                              </PstlAdr>
+                            </FinInstnId>
+                          </Agt>
+                        </Assgne>
+                      </Assgnmt>
+                      <Vrfctn>
+                        <Id>20261128SIPSDEFFXXXSRCPDEFFXXX00001</Id>
+                        <PtyAndAcctId>
+                          <Pty/>
+                          <Acct>
+                            <Prxy>
+                              <Tp>
+                                <Cd>MBNO</Cd>
+                              </Tp>
+                              <Id>+65-91234567</Id>
+                            </Prxy>
+                          </Acct>
+                          <Agt>
+                            <FinInstnId>
+                              <BICFI>DIPSSGSGXXX</BICFI>
+                              <PstlAdr>
+                                <Ctry>SG</Ctry>
+                              </PstlAdr>
+                            </FinInstnId>
+                          </Agt>
+                        </PtyAndAcctId>
+                      </Vrfctn>
+                    </IdVrfctnReq>
+                  </Document>
+      responses:
+        '202':
+          description: 'Received for processing (or a repeat, recognised by Message ID: `note` DUPLICATE). The business answer comes later as
+            its own message.'
+          headers:
+            X-Demo-Mode:
+              schema:
+                type: boolean
+              description: Echoes the mode the message was taken in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+              example:
+                status: ACCEPTED_FOR_PROCESSING
+                reference: 20261128NXAC23100000001NXGWSGSGXXXX
+        '400':
+          description: Fails its Nexus outbound XSD; or X-Test-Mode was sent (TE004).
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE001
+                name: INVALID_REQUEST
+                description: 'acmt.023.001.04 outbound fails its Nexus XSD: line 1:1 cvc-elt.1.a: Cannot find the declaration of element ''Document''.'
+              schema:
+                $ref: '#/components/schemas/Error'
+      callbacks:
+        answerToNexusPay:
+          https://nexuspay-gateway/v1/iso20022/acmt024:
+            post:
+              summary: The answer to NexusPay
+              requestBody:
+                required: true
+                content:
+                  application/xml:
+                    schema:
+                      type: string
+                    examples:
+                      found:
+                        summary: Resolved
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:acmt.024.001.04">
+                            <IdVrfctnRpt>
+                              <Assgnmt>
+                                <MsgId>20261128NXAC24100000001DIPSSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:00.456Z</CreDtTm>
+                                <Assgnr>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>DIPSSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Assgnr>
+                                <Assgne>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>NXGWSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Assgne>
+                              </Assgnmt>
+                              <Rpt>
+                                <OrgnlId>20261128SIPSDEFFXXXSRCPDEFFXXX00001</OrgnlId>
+                                <Vrfctn>true</Vrfctn>
+                                <UpdtdPtyAndAcctId>
+                                  <Pty>
+                                    <Nm>Tan Wei Ling</Nm>
+                                  </Pty>
+                                  <Acct>
+                                    <Id>
+                                      <Othr>
+                                        <Id>1234567890</Id>
+                                      </Othr>
+                                    </Id>
+                                    <Nm>T** W** L***</Nm>
+                                  </Acct>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>DSTPSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </UpdtdPtyAndAcctId>
+                              </Rpt>
+                            </IdVrfctnRpt>
+                          </Document>
+                      notFound:
+                        summary: Unknown proxy (BE23)
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:acmt.024.001.04">
+                            <IdVrfctnRpt>
+                              <Assgnmt>
+                                <MsgId>20261128NXAC24100000001DIPSSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:00.456Z</CreDtTm>
+                                <Assgnr>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>DIPSSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Assgnr>
+                                <Assgne>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>NXGWSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Assgne>
+                              </Assgnmt>
+                              <Rpt>
+                                <OrgnlId>20261128SIPSDEFFXXXSRCPDEFFXXX00001</OrgnlId>
+                                <Vrfctn>false</Vrfctn>
+                                <Rsn>
+                                  <Cd>BE23</Cd>
+                                </Rsn>
+                              </Rpt>
+                            </IdVrfctnRpt>
+                          </Document>
+              responses:
+                '202':
+                  description: NexusPay took it.
+  /iso20022/pacs028:
+    post:
+      tags:
+      - Payments (from NexusPay)
+      operationId: pacs028
+      summary: NexusPay asks for a payment's status (TNNP expired)
+      description: 'A finished payment: its pacs.002 is sent again. Still in progress: PDNG (NORM payments only). Unknown UETR: admi.002 `AG09`.'
+      parameters:
+      - $ref: '#/components/parameters/DemoMode'
+      - $ref: '#/components/parameters/TestMode'
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            examples:
+              statusRequest:
+                summary: Status of the worked example
+                x-xsd: outbound
+                value: |
+                  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.028.001.06">
+                    <FIToFIPmtStsReq>
+                      <GrpHdr>
+                        <MsgId>20261128NXPS28100000001NXGWSGSGXXXX</MsgId>
+                        <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                      </GrpHdr>
+                      <TxInf>
+                        <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                        <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                      </TxInf>
+                    </FIToFIPmtStsReq>
+                  </Document>
+      responses:
+        '202':
+          description: 'Received for processing (or a repeat, recognised by Message ID: `note` DUPLICATE). The business answer comes later as
+            its own message.'
+          headers:
+            X-Demo-Mode:
+              schema:
+                type: boolean
+              description: Echoes the mode the message was taken in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+              example:
+                status: ACCEPTED_FOR_PROCESSING
+                reference: 20261128NXPS28100000001NXGWSGSGXXXX
+        '400':
+          description: Fails its Nexus outbound XSD; or X-Test-Mode was sent (TE004).
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE001
+                name: INVALID_REQUEST
+                description: 'pacs.028.001.06 outbound fails its Nexus XSD: line 1:1 cvc-elt.1.a: Cannot find the declaration of element ''Document''.'
+              schema:
+                $ref: '#/components/schemas/Error'
+      callbacks:
+        answers:
+          https://nexuspay-gateway/v1/iso20022/pacs002:
+            post:
+              summary: The status again, or PDNG
+              requestBody:
+                required: true
+                content:
+                  application/xml:
+                    schema:
+                      type: string
+                    examples:
+                      accc:
+                        summary: The stored status
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+                            <FIToFIPmtStsRpt>
+                              <GrpHdr>
+                                <MsgId>20261128NXPS02100000001DIPSSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:01.234Z</CreDtTm>
+                              </GrpHdr>
+                              <TxInfAndSts>
+                                <OrgnlGrpInf>
+                                  <OrgnlMsgId>20261128NXPS08100000001NXGWSGSGXXXX</OrgnlMsgId>
+                                  <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                                </OrgnlGrpInf>
+                                <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                                <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                <TxSts>ACCC</TxSts>
+                                <FctvIntrBkSttlmDt>
+                                  <Dt>2026-11-28</Dt>
+                                </FctvIntrBkSttlmDt>
+                                <InstgAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTPSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstgAgt>
+                                <InstdAgt>
+                                  <FinInstnId>
+                                    <BICFI>SRCPDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </InstdAgt>
+                              </TxInfAndSts>
+                            </FIToFIPmtStsRpt>
+                          </Document>
+                      pending:
+                        summary: Still in progress (NORM)
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+                            <FIToFIPmtStsRpt>
+                              <GrpHdr>
+                                <MsgId>20261128NXPS02100000001DIPSSGSGXXXX</MsgId>
+                                <CreDtTm>2026-11-28T09:30:01.234Z</CreDtTm>
+                              </GrpHdr>
+                              <TxInfAndSts>
+                                <OrgnlGrpInf>
+                                  <OrgnlMsgId>20261128NXPS08100000001NXGWSGSGXXXX</OrgnlMsgId>
+                                  <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                                </OrgnlGrpInf>
+                                <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                                <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                <TxSts>PDNG</TxSts>
+                                <InstgAgt>
+                                  <FinInstnId>
+                                    <BICFI>DSTPSGSGXXX</BICFI>
+                                  </FinInstnId>
+                                </InstgAgt>
+                                <InstdAgt>
+                                  <FinInstnId>
+                                    <BICFI>SRCPDEFFXXX</BICFI>
+                                  </FinInstnId>
+                                </InstdAgt>
+                              </TxInfAndSts>
+                            </FIToFIPmtStsRpt>
+                          </Document>
+              responses:
+                '202':
+                  description: NexusPay took it.
+  /iso20022/camt056:
+    post:
+      tags:
+      - Payments (from NexusPay)
+      operationId: camt056
+      summary: Cancel a HIGH-priority payment that ran out of time (DS24)
+      description: 'If the payment has not ended it is stopped (any reservation released, no pacs.002 follows) and confirmed with camt.029 `CNCL`;
+        if it already ended, `RJCR`. Unknown UETR: admi.002 `AG09`.'
+      parameters:
+      - $ref: '#/components/parameters/DemoMode'
+      - $ref: '#/components/parameters/TestMode'
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            examples:
+              cancel:
+                summary: DS24 for the worked example
+                x-xsd: outbound
+                value: |
+                  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.056.001.11">
+                    <FIToFIPmtCxlReq>
+                      <Assgnmt>
+                        <Id>20261128NXCA56100000001NXGWSGSGXXXX</Id>
+                        <Assgnr>
+                          <Agt>
+                            <FinInstnId>
+                              <BICFI>NXGWSGSGXXX</BICFI>
+                            </FinInstnId>
+                          </Agt>
+                        </Assgnr>
+                        <Assgne>
+                          <Agt>
+                            <FinInstnId>
+                              <BICFI>DIPSSGSGXXX</BICFI>
+                            </FinInstnId>
+                          </Agt>
+                        </Assgne>
+                        <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                      </Assgnmt>
+                      <Undrlyg>
+                        <TxInf>
+                          <OrgnlGrpInf>
+                            <OrgnlMsgId>20261128NXPS08100000001NXGWSGSGXXXX</OrgnlMsgId>
+                            <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                            <OrgnlCreDtTm>2026-11-28T09:30:00.123Z</OrgnlCreDtTm>
+                          </OrgnlGrpInf>
+                          <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                          <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                          <OrgnlIntrBkSttlmAmt Ccy="SGD">135.67</OrgnlIntrBkSttlmAmt>
+                          <OrgnlIntrBkSttlmDt>2026-11-28</OrgnlIntrBkSttlmDt>
+                          <CxlRsnInf>
+                            <Rsn>
+                              <Cd>DS24</Cd>
+                            </Rsn>
+                          </CxlRsnInf>
+                        </TxInf>
+                      </Undrlyg>
+                    </FIToFIPmtCxlReq>
+                  </Document>
+      responses:
+        '202':
+          description: 'Received for processing (or a repeat, recognised by Message ID: `note` DUPLICATE). The business answer comes later as
+            its own message.'
+          headers:
+            X-Demo-Mode:
+              schema:
+                type: boolean
+              description: Echoes the mode the message was taken in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+              example:
+                status: ACCEPTED_FOR_PROCESSING
+                reference: 20261128NXCA56100000001NXGWSGSGXXXX
+        '400':
+          description: Fails its Nexus outbound XSD; or X-Test-Mode was sent (TE004).
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE001
+                name: INVALID_REQUEST
+                description: 'camt.056.001.11 outbound fails its Nexus XSD: line 1:1 cvc-elt.1.a: Cannot find the declaration of element ''Document''.'
+              schema:
+                $ref: '#/components/schemas/Error'
+      callbacks:
+        resolution:
+          https://nexuspay-gateway/v1/iso20022/camt029:
+            post:
+              summary: The outcome to NexusPay
+              requestBody:
+                required: true
+                content:
+                  application/xml:
+                    schema:
+                      type: string
+                    examples:
+                      cancelled:
+                        summary: Stopped
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.029.001.13">
+                            <RsltnOfInvstgtn>
+                              <Assgnmt>
+                                <Id>20261128NXCA29100000001DIPSSGSGXXXX</Id>
+                                <Assgnr>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>DIPSSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Assgnr>
+                                <Assgne>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>NXGWSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Assgne>
+                                <CreDtTm>2026-11-28T09:30:30.000Z</CreDtTm>
+                              </Assgnmt>
+                              <Sts>
+                                <Conf>CNCL</Conf>
+                              </Sts>
+                              <CxlDtls>
+                                <TxInfAndSts>
+                                  <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                </TxInfAndSts>
+                              </CxlDtls>
+                            </RsltnOfInvstgtn>
+                          </Document>
+                      tooLate:
+                        summary: Already settled
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.029.001.13">
+                            <RsltnOfInvstgtn>
+                              <Assgnmt>
+                                <Id>20261128NXCA29100000001DIPSSGSGXXXX</Id>
+                                <Assgnr>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>DIPSSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Assgnr>
+                                <Assgne>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>NXGWSGSGXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Assgne>
+                                <CreDtTm>2026-11-28T09:30:30.000Z</CreDtTm>
+                              </Assgnmt>
+                              <Sts>
+                                <Conf>RJCR</Conf>
+                              </Sts>
+                              <CxlDtls>
+                                <TxInfAndSts>
+                                  <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                                </TxInfAndSts>
+                              </CxlDtls>
+                            </RsltnOfInvstgtn>
+                          </Document>
+              responses:
+                '202':
+                  description: NexusPay took it.
+        unknown:
+          https://nexuspay-gateway/v1/iso20022/admi002:
+            post:
+              summary: Unknown payment
+              requestBody:
+                required: true
+                content:
+                  application/xml:
+                    schema:
+                      type: string
+                    examples:
+                      ag09:
+                        summary: Cannot correlate
+                        x-xsd: inbound
+                        value: |
+                          <Document xmlns="urn:iso:std:iso:20022:tech:xsd:admi.002.001.01">
+                            <admi.002.001.01>
+                              <RltdRef>
+                                <Ref>20261128NXPS28100000001NXGWSGSGXXXX</Ref>
+                              </RltdRef>
+                              <Rsn>
+                                <RjctgPtyRsn>AG09</RjctgPtyRsn>
+                                <RjctnDtTm>2026-11-28T09:34:00.000Z</RjctnDtTm>
+                                <RsnDesc>No payment with UETR 9f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</RsnDesc>
+                              </Rsn>
+                            </admi.002.001.01>
+                          </Document>
+              responses:
+                '202':
+                  description: NexusPay took it.
+  /iso20022/pacs002:
+    post:
+      tags:
+      - Payments (from NexusPay)
+      operationId: pacs002
+      summary: 'A status from NexusPay (5-step flow, leg 5): recorded'
+      parameters:
+      - $ref: '#/components/parameters/DemoMode'
+      - $ref: '#/components/parameters/TestMode'
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            examples:
+              status:
+                summary: ACCC
+                x-xsd: outbound
+                value: |
+                  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+                    <FIToFIPmtStsRpt>
+                      <GrpHdr>
+                        <MsgId>20261128NXPS02100000001NXGWSGSGXXXX</MsgId>
+                        <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                      </GrpHdr>
+                      <TxInfAndSts>
+                        <OrgnlGrpInf>
+                          <OrgnlMsgId>20261128NXPS08100000001SIPSDEFFXXXX</OrgnlMsgId>
+                          <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+                        </OrgnlGrpInf>
+                        <OrgnlEndToEndId>E2E-20261128-0001</OrgnlEndToEndId>
+                        <OrgnlUETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</OrgnlUETR>
+                        <TxSts>ACCC</TxSts>
+                        <FctvIntrBkSttlmDt>
+                          <Dt>2026-11-28</Dt>
+                        </FctvIntrBkSttlmDt>
+                        <InstgAgt>
+                          <FinInstnId>
+                            <BICFI>NXGWSGSGXXX</BICFI>
+                          </FinInstnId>
+                        </InstgAgt>
+                        <InstdAgt>
+                          <FinInstnId>
+                            <BICFI>SRCPDEFFXXX</BICFI>
+                          </FinInstnId>
+                        </InstdAgt>
+                      </TxInfAndSts>
+                    </FIToFIPmtStsRpt>
+                  </Document>
+      responses:
+        '202':
+          description: 'Received for processing (or a repeat, recognised by Message ID: `note` DUPLICATE). The business answer comes later as
+            its own message.'
+          headers:
+            X-Demo-Mode:
+              schema:
+                type: boolean
+              description: Echoes the mode the message was taken in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+              example:
+                status: ACCEPTED_FOR_PROCESSING
+                reference: 20261128NXPS02100000001NXGWSGSGXXXX
+        '400':
+          description: Fails its Nexus outbound XSD; or X-Test-Mode was sent (TE004).
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE001
+                name: INVALID_REQUEST
+                description: 'pacs.002.001.15 outbound fails its Nexus XSD: line 1:1 cvc-elt.1.a: Cannot find the declaration of element ''Document''.'
+              schema:
+                $ref: '#/components/schemas/Error'
+  /iso20022/admi002:
+    post:
+      tags:
+      - Operations (from NexusPay)
+      operationId: admi002
+      summary: NexusPay rejected one of our messages
+      description: 'Recorded on the payment whose pacs.002 it refers to (`/ops/payments/{uetr}` shows `delivery: REJECTED_BY_NEXUS_<code>`).'
+      parameters:
+      - $ref: '#/components/parameters/DemoMode'
+      - $ref: '#/components/parameters/TestMode'
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            examples:
+              ag09:
+                summary: AG09 for a pacs.002
+                x-xsd: outbound
+                value: |
+                  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:admi.002.001.01">
+                    <admi.002.001.01>
+                      <RltdRef>
+                        <Ref>20261128NXPS02100000001DIPSSGSGXXXX</Ref>
+                      </RltdRef>
+                      <Rsn>
+                        <RjctgPtyRsn>AG09</RjctgPtyRsn>
+                        <RjctnDtTm>2026-11-28T09:30:00.123Z</RjctnDtTm>
+                        <RsnDesc>Correlation: /Document/FIToFIPmtStsRpt/TxInfAndSts/OrgnlUETR - no outstanding pacs.008</RsnDesc>
+                      </Rsn>
+                    </admi.002.001.01>
+                  </Document>
+      responses:
+        '202':
+          description: 'Received for processing (or a repeat, recognised by Message ID: `note` DUPLICATE). The business answer comes later as
+            its own message.'
+          headers:
+            X-Demo-Mode:
+              schema:
+                type: boolean
+              description: Echoes the mode the message was taken in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+              example:
+                status: ACCEPTED_FOR_PROCESSING
+                reference: 20261128NXPS02100000001DIPSSGSGXXXX
+        '400':
+          description: Fails its Nexus outbound XSD; or X-Test-Mode was sent (TE004).
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE001
+                name: INVALID_REQUEST
+                description: 'admi.002.001.01 outbound fails its Nexus XSD: line 1:1 cvc-elt.1.a: Cannot find the declaration of element ''Document''.'
+              schema:
+                $ref: '#/components/schemas/Error'
+  /iso20022/admi004:
+    post:
+      tags:
+      - Operations (from NexusPay)
+      operationId: admi004
+      summary: A system event (downtime of NexusPay or a destination)
+      parameters:
+      - $ref: '#/components/parameters/DemoMode'
+      - $ref: '#/components/parameters/TestMode'
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            examples:
+              pddn:
+                summary: Planned downtime of a destination IPS
+                x-xsd: outbound
+                value: |
+                  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:admi.004.001.02">
+                    <SysEvtNtfctn>
+                      <EvtInf>
+                        <EvtCd>PDDN</EvtCd>
+                        <EvtParam>EXPECTED_DURATION=PT2H</EvtParam>
+                        <EvtDesc>Planned downtime of a destination IPS</EvtDesc>
+                        <EvtTm>2026-11-29T01:00:00.000Z</EvtTm>
+                      </EvtInf>
+                    </SysEvtNtfctn>
+                  </Document>
+      responses:
+        '202':
+          description: 'Received for processing (or a repeat, recognised by Message ID: `note` DUPLICATE). The business answer comes later as
+            its own message.'
+          headers:
+            X-Demo-Mode:
+              schema:
+                type: boolean
+              description: Echoes the mode the message was taken in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+              example:
+                status: ACCEPTED_FOR_PROCESSING
+                reference: A4…
+        '400':
+          description: Fails its Nexus outbound XSD; or X-Test-Mode was sent (TE004).
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE001
+                name: INVALID_REQUEST
+                description: 'admi.004.001.02 outbound fails its Nexus XSD: line 1:1 cvc-elt.1.a: Cannot find the declaration of element ''Document''.'
+              schema:
+                $ref: '#/components/schemas/Error'
+  /iso20022/camt054:
+    post:
+      tags:
+      - Operations (from NexusPay)
+      operationId: camt054
+      summary: 'The daily reconciliation report: recorded'
+      parameters:
+      - $ref: '#/components/parameters/DemoMode'
+      - $ref: '#/components/parameters/TestMode'
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            examples:
+              report:
+                summary: Daily report
+                x-xsd: outbound
+                value: |
+                  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.054.001.13">
+                    <BkToCstmrDbtCdtNtfctn>
+                      <GrpHdr>
+                        <MsgId>20261128NXCA54100000001NXGWSGSGXXXX</MsgId>
+                        <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                      </GrpHdr>
+                      <Ntfctn>
+                        <Id>NXRECON-SIPSDEFF-20261127</Id>
+                        <CreDtTm>2026-11-28T09:30:00.123Z</CreDtTm>
+                        <FrToDt>
+                          <FrDtTm>2026-11-27T00:00:00.000Z</FrDtTm>
+                          <ToDtTm>2026-11-27T23:59:59.999Z</ToDtTm>
+                        </FrToDt>
+                        <Acct>
+                          <Id>
+                            <Othr>
+                              <Id>SIPSDEFFXXX</Id>
+                            </Othr>
+                          </Id>
+                        </Acct>
+                        <TxsSummry>
+                          <TtlNtries>
+                            <NbOfNtries>1</NbOfNtries>
+                            <Sum>98.50</Sum>
+                          </TtlNtries>
+                          <TtlCdtNtries>
+                            <NbOfNtries>0</NbOfNtries>
+                            <Sum>0</Sum>
+                          </TtlCdtNtries>
+                          <TtlDbtNtries>
+                            <NbOfNtries>1</NbOfNtries>
+                            <Sum>98.50</Sum>
+                          </TtlDbtNtries>
+                        </TxsSummry>
+                        <Ntry>
+                          <Amt Ccy="EUR">98.50</Amt>
+                          <CdtDbtInd>DBIT</CdtDbtInd>
+                          <Sts>
+                            <Prtry>BOOK</Prtry>
+                          </Sts>
+                          <BkTxCd>
+                            <Domn>
+                              <Cd>PMNT</Cd>
+                              <Fmly>
+                                <Cd>IRCT</Cd>
+                                <SubFmlyCd>XBCT</SubFmlyCd>
+                              </Fmly>
+                            </Domn>
+                          </BkTxCd>
+                          <NtryDtls>
+                            <TxDtls>
+                              <Refs>
+                                <MsgId>20261128NXPS08100000001SIPSDEFFXXXX</MsgId>
+                                <EndToEndId>E2E-20261128-0001</EndToEndId>
+                                <UETR>3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c</UETR>
+                              </Refs>
+                              <AmtDtls>
+                                <InstdAmt>
+                                  <Amt Ccy="EUR">100.00</Amt>
+                                </InstdAmt>
+                                <TxAmt>
+                                  <Amt Ccy="EUR">98.50</Amt>
+                                  <CcyXchg>
+                                    <SrcCcy>EUR</SrcCcy>
+                                    <TrgtCcy>SGD</TrgtCcy>
+                                    <XchgRate>1.37740000</XchgRate>
+                                  </CcyXchg>
+                                </TxAmt>
+                              </AmtDtls>
+                              <Chrgs>
+                                <Rcrd>
+                                  <Amt Ccy="EUR">1.50</Amt>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>SRCPDEFFXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Rcrd>
+                                <Rcrd>
+                                  <Amt Ccy="EUR">1.50</Amt>
+                                  <Agt>
+                                    <FinInstnId>
+                                      <BICFI>SRCPDEFFXXX</BICFI>
+                                    </FinInstnId>
+                                  </Agt>
+                                </Rcrd>
+                              </Chrgs>
+                              <RltdPties>
+                                <DbtrAcct>
+                                  <Id>
+                                    <IBAN>DE89370400440532013000</IBAN>
+                                  </Id>
+                                </DbtrAcct>
+                                <CdtrAcct>
+                                  <Id>
+                                    <IBAN>DE89370400440532013000</IBAN>
+                                  </Id>
+                                </CdtrAcct>
+                              </RltdPties>
+                            </TxDtls>
+                          </NtryDtls>
+                        </Ntry>
+                      </Ntfctn>
+                    </BkToCstmrDbtCdtNtfctn>
+                  </Document>
+      responses:
+        '202':
+          description: 'Received for processing (or a repeat, recognised by Message ID: `note` DUPLICATE). The business answer comes later as
+            its own message.'
+          headers:
+            X-Demo-Mode:
+              schema:
+                type: boolean
+              description: Echoes the mode the message was taken in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Accepted'
+              example:
+                status: ACCEPTED_FOR_PROCESSING
+                reference: 20261128NXCA54100000001NXGWSGSGXXXX
+        '400':
+          description: Fails its Nexus outbound XSD; or X-Test-Mode was sent (TE004).
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE001
+                name: INVALID_REQUEST
+                description: 'camt.054.001.13 outbound fails its Nexus XSD: line 1:1 cvc-elt.1.a: Cannot find the declaration of element ''Document''.'
+              schema:
+                $ref: '#/components/schemas/Error'
+  /ops/payments:
+    get:
+      tags:
+      - Operations
+      operationId: payments
+      summary: Recent payments, newest first
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 50
+          maximum: 500
+      responses:
+        '200':
+          description: Payments.
+          content:
+            application/json:
+              example:
+              - uetr: 3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c
+                msgId: 20261128NXPS08100000001NXGWSGSGXXXX
+                state: SETTLED
+                status: ACCC
+                reason: null
+                decidedBy: DSTPSGSGXXX
+                amount: '135.67'
+                currency: SGD
+                priority: NORM
+                psp: DSTPSGSGXXX
+                mode: LIVE
+                delivery: DELIVERED
+                receivedAt: '2026-11-28T09:30:00.150Z'
+                finishedAt: '2026-11-28T09:30:00.420Z'
+  /ops/payments/{uetr}:
+    get:
+      tags:
+      - Operations
+      operationId: payment
+      summary: One payment and its outcome
+      parameters:
+      - name: uetr
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        example: 3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c
+      responses:
+        '200':
+          description: The payment.
+          content:
+            application/json:
+              example:
+                uetr: 3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c
+                msgId: 20261128NXPS08100000001NXGWSGSGXXXX
+                state: SETTLED
+                status: ACCC
+                reason: null
+                decidedBy: DSTPSGSGXXX
+                amount: '135.67'
+                currency: SGD
+                priority: NORM
+                psp: DSTPSGSGXXX
+                mode: LIVE
+                delivery: DELIVERED
+                receivedAt: '2026-11-28T09:30:00.150Z'
+                finishedAt: '2026-11-28T09:30:00.420Z'
+              schema:
+                $ref: '#/components/schemas/PaymentView'
+        '404':
+          description: Unknown UETR.
+          content:
+            application/json:
+              example:
+                statusCode: RJCT
+                reasonCode: TE005
+                name: NOT_FOUND
+                description: no payment with that UETR
+              schema:
+                $ref: '#/components/schemas/Error'
+  /ops/settlement/accounts:
+    get:
+      tags:
+      - Operations
+      operationId: accounts
+      summary: 'Balances: FX provider accounts at the simulated SAP, settlement positions, recipient credits'
+      parameters:
+      - name: mode
+        in: query
+        schema:
+          type: string
+          enum:
+          - LIVE
+          - DEMO
+          default: LIVE
+      responses:
+        '200':
+          description: The book.
+          content:
+            application/json:
+              example:
+                fxpAccounts:
+                  FXPSGD0001: 999864.33
+                  FXPSGD0009: 10.0
+                positions:
+                  DSTPSGSGXXX: 135.67
+                  DSTSSGSGXXX: -135.67
+                recipients:
+                  DSTPSGSGXXX/1234567890: 135.67
+  /ops/availability:
+    get:
+      tags:
+      - Operations
+      operationId: availability
+      summary: admi.004 events received from NexusPay
+      responses:
+        '200':
+          description: Events.
+          content:
+            application/json:
+              example:
+              - code: PDDN
+                params:
+                - EXPECTED_DURATION=PT2H
+                description: Planned downtime of a destination IPS
+                eventTime: '2026-11-29T01:00:00.000Z'
+                receivedAt: '2026-11-28T09:30:00.200Z'
+  /ops/outbox:
+    get:
+      tags:
+      - Operations
+      operationId: outbox
+      summary: Messages NexusPay has not taken
+      description: '`problem`: NOT_CONFIGURED (no NEXUSPAY_GATEWAY_URL), UNREACHABLE, or REFUSED_<HTTP status>.'
+      responses:
+        '200':
+          description: Undelivered messages.
+          content:
+            application/json:
+              example:
+              - kind: pacs002
+                msgId: 20261128NXPS02100000001DIPSSGSGXXXX
+                uetr: 3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c
+                problem: NOT_CONFIGURED
+                at: '2026-11-28T09:30:01.300Z'
+  /v1/connectivity/heartbeat:
+    get:
+      tags:
+      - Connectivity
+      operationId: heartbeat
+      summary: Is the operator up, and can it reach NexusPay
+      description: '`nexus`: UP, DOWN (then `status` DEGRADED) or NOT_CONFIGURED.'
+      responses:
+        '200':
+          description: Up.
+          content:
+            application/json:
+              example:
+                status: UP
+                nexus: UP
+                time: '2026-11-28T09:30:00.000Z'
+  /v1/connectivity/health:
+    post:
+      tags:
+      - Connectivity
+      operationId: health
+      summary: Echo
+      requestBody:
+        content:
+          application/json:
+            example:
+              message: ping
+      responses:
+        '200':
+          description: Echo.
+          content:
+            application/json:
+              example:
+                message: ping
+                time: '2026-11-28T09:30:00.000Z'
+components:
+  parameters:
+    DemoMode:
+      name: X-Demo-Mode
+      in: header
+      required: false
+      schema:
+        type: boolean
+      description: 'true: demo traffic (separate book).'
+    TestMode:
+      name: X-Test-Mode
+      in: header
+      required: false
+      schema:
+        type: boolean
+      description: Refused with 400 TE004.
+  schemas:
+    Error:
+      type: object
+      required:
+      - statusCode
+      - reasonCode
+      - name
+      - description
+      properties:
+        statusCode:
+          type: string
+          enum:
+          - RJCT
+        reasonCode:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+    Accepted:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ACCEPTED_FOR_PROCESSING
+        reference:
+          type: string
+        note:
+          type: string
+          enum:
+          - DUPLICATE
+          - DUPLICATE_UETR
+    PaymentView:
+      type: object
+      properties:
+        uetr:
+          type: string
+        msgId:
+          type: string
+        state:
+          type: string
+          enum:
+          - RECEIVED
+          - SAP_REVIEW
+          - PSP_ACCEPTANCE
+          - SETTLED
+          - REJECTED
+          - CANCELLED
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ACCC
+          - RJCT
+          - null
+        reason:
+          type:
+          - string
+          - 'null'
+        decidedBy:
+          type:
+          - string
+          - 'null'
+        amount:
+          type: string
+        currency:
+          type: string
+        priority:
+          type: string
+          enum:
+          - NORM
+          - HIGH
+        psp:
+          type: string
+        mode:
+          type: string
+          enum:
+          - LIVE
+          - DEMO
+        delivery:
+          type: string
+          description: NOT_SENT, DELIVERED, NOT_CONFIGURED, UNREACHABLE, REFUSED_<status>, REJECTED_BY_NEXUS_<code>
+        receivedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time

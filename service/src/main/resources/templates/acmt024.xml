@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:acmt.024.001.04">
+  <IdVrfctnRpt>
+    <Assgnmt>
+      <MsgId>${msgId}</MsgId>
+      <CreDtTm>${created}</CreDtTm>
+      <Assgnr>
+        <Agt>
+          <FinInstnId>
+            <BICFI>${assigner}</BICFI>
+          </FinInstnId>
+        </Agt>
+      </Assgnr>
+      <Assgne>
+        <Agt>
+          <FinInstnId>
+            <BICFI>${assignee}</BICFI>
+          </FinInstnId>
+        </Agt>
+      </Assgne>
+    </Assgnmt>
+    <Rpt>
+      <OrgnlId>${orgnlId}</OrgnlId>
+      <Vrfctn>${verified}</Vrfctn>${result}
+    </Rpt>
+  </IdVrfctnRpt>
+</Document>

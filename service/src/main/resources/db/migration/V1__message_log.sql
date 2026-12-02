@@ -6,7 +6,7 @@ create table message_log (
     message_name  varchar(20)  not null,            -- e.g. pacs.008.001.13
     msg_id        varchar(35)  not null,            -- Nexus Message ID
     uetr          uuid,                             -- payment UUID, when the message has one
-    created_at    timestamptz  not null default now(),
+    created_at    timestamp with time zone default current_timestamp not null,
     xml           text         not null,
     unique (direction, msg_id)
 );

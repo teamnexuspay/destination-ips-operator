@@ -1,6 +1,7 @@
 package com.nexuspay.destips.config;
 
 import com.nexuspay.destips.iso20022.XsdValidator;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -12,5 +13,11 @@ public class ContractsConfig {
     @Bean
     XsdValidator xsdValidator() {
         return XsdValidator.load();
+    }
+
+    /** UTC time for Message IDs, timestamps and settlement dates; tests use a fixed clock. */
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
     }
 }

@@ -1,11 +1,12 @@
 version: 0.2
 
+# AWS CodeBuild: builds the image, pushes it to ECR and fills the image into the Kubernetes manifests.
+# Same pipeline as source-psp, without the UI (this service has none).
 env:
   variables:
     AWS_REGION: ap-southeast-2
     ECR_REGISTRY: 135002446852.dkr.ecr.ap-southeast-2.amazonaws.com
     BACKEND_REPO: nexuspay/destination-ips-operator-backend
-    UI_REPO: nexuspay/destination-ips-operator-ui
 
 phases:
   pre_build:
@@ -19,20 +20,15 @@ phases:
     commands:
       - echo Building backend image...
       - docker build -t "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" .
-      - echo Building UI image...
-      - docker build -t "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" ./ui
 
   post_build:
     commands:
       - echo Pushing backend image...
       - docker push "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG"
-      - echo Pushing UI image...
-      - docker push "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG"
       - echo Writing image definitions...
-      - printf '[{"name":"destination-ips-operator-backend","imageUri":"%s"},{"name":"destination-ips-operator-ui","imageUri":"%s"}]' "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" > imagedefinitions.json
+      - printf '[{"name":"destination-ips-operator-backend","imageUri":"%s"}]' "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" > imagedefinitions.json
       - echo Updating Kubernetes manifests...
       - sed -i "s|BACKEND_IMAGE|$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG|g" k8s/destination-ips-operator/deployment.yaml
-      - sed -i "s|UI_IMAGE|$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG|g" k8s/destination-ips-operator/ui-deployment.yaml
 
 artifacts:
   files:

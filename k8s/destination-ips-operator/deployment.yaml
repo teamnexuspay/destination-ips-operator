@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: destination-ips-operator-backend
+  namespace: destination-ips-operator
+  labels:
+    app: destination-ips-operator-backend
+spec:
+  # One replica: the prototype keeps payments and balances in memory, so every message for a payment
+  # (pacs.008, then pacs.028 or camt.056) must reach the same pod.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: destination-ips-operator-backend
+  template:
+    metadata:
+      labels:
+        app: destination-ips-operator-backend
+    spec:
+      containers:
+        - name: destination-ips-operator-backend
+          image: BACKEND_IMAGE
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8085
+          env:
+            - name: PORT
+              value: "8085"
+            # The NexusPay destination gateway (the hub host). Set to its real address; mutual TLS needs NEXUSPAY_SSL_BUNDLE too.
+            - name: NEXUSPAY_GATEWAY_URL
+              value: "http://nexuspay-gateway.example.internal:8443"
+            # destination-sap and destination-psp: leave empty to use the simulated SAP and PSP (application.yaml),
+            # or set to their in-cluster services once they are deployed, e.g.
+            # http://destination-sap-backend.destination-sap:8086 and http://destination-psp-backend.destination-psp:8087
+            - name: DESTINATION_SAP_URL
+              value: ""
+            - name: DESTINATION_PSP_URL
+              value: ""
+          # The database is in memory in every mode: no database secret.
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
