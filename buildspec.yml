@@ -1,0 +1,40 @@
+version: 0.2
+
+env:
+  variables:
+    AWS_REGION: ap-southeast-2
+    ECR_REGISTRY: 135002446852.dkr.ecr.ap-southeast-2.amazonaws.com
+    BACKEND_REPO: nexuspay/destination-ips-operator-backend
+    UI_REPO: nexuspay/destination-ips-operator-ui
+
+phases:
+  pre_build:
+    commands:
+      - echo Logging in to Amazon ECR...
+      - aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+      - export COMMIT_HASH="$(echo "$CODEBUILD_RESOLVED_SOURCE_VERSION" | cut -c1-7)"
+      - export IMAGE_TAG="${COMMIT_HASH:-latest}"
+
+  build:
+    commands:
+      - echo Building backend image...
+      - docker build -t "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" .
+      - echo Building UI image...
+      - docker build -t "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" ./ui
+
+  post_build:
+    commands:
+      - echo Pushing backend image...
+      - docker push "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG"
+      - echo Pushing UI image...
+      - docker push "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG"
+      - echo Writing image definitions...
+      - printf '[{"name":"destination-ips-operator-backend","imageUri":"%s"},{"name":"destination-ips-operator-ui","imageUri":"%s"}]' "$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG" "$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG" > imagedefinitions.json
+      - echo Updating Kubernetes manifests...
+      - sed -i "s|BACKEND_IMAGE|$ECR_REGISTRY/$BACKEND_REPO:$IMAGE_TAG|g" k8s/destination-ips-operator/deployment.yaml
+      - sed -i "s|UI_IMAGE|$ECR_REGISTRY/$UI_REPO:$IMAGE_TAG|g" k8s/destination-ips-operator/ui-deployment.yaml
+
+artifacts:
+  files:
+    - imagedefinitions.json
+    - k8s/**/*
