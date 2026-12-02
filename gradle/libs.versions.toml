@@ -4,7 +4,7 @@
         springdoc = "3.1.1"
         jaxb-xjc = "4.0.9"
 fabric-gateway = "1.13.0"
-grpc = "1.85.1"
+grpc = "1.86.0"
 
         [libraries]
         jaxb-api = { module = "jakarta.xml.bind:jakarta.xml.bind-api" }
