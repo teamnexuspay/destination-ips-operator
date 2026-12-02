@@ -1,14 +1,17 @@
 spring:
   application:
     name: destination-ips-operator
-  # Local default matches compose.yaml (and `bootRun` supplies it through Docker Compose support).
-  # In the cloud set DB_URL, DB_USERNAME and DB_PASSWORD (the password from a secret).
+  # In-memory database in every mode (local, mock, demo). The password only satisfies H2; nothing is on disk.
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5437/destination_ips_operator}
-    username: ${DB_USERNAME:nexuspay}
-    password: ${DB_PASSWORD:nexuspay}
+    url: ${DB_URL:jdbc:h2:mem:destination_ips;MODE=PostgreSQL;DB_CLOSE_DELAY=-1}
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:in-memory-only}
   flyway:
     locations: classpath:db/migration
+  # Every mode uses the in-memory database: don't start compose.yaml's PostgreSQL on bootRun.
+  docker:
+    compose:
+      enabled: false
   threads:
     virtual:
       enabled: true
@@ -26,17 +29,63 @@ management:
         include: health, info
   endpoint:
     health:
-      # /actuator/health/liveness and /actuator/health/readiness for the platform's probes.
       probes:
         enabled: true
 
 springdoc:
   api-docs:
     path: /v3/api-docs
+  # The Swagger page shows the contract (openapi.yaml, with samples) first; the code-generated docs are the second entry.
+  swagger-ui:
+    urls:
+      - name: "destination-ips-operator (contract)"
+        url: /openapi.yaml
+      - name: "As implemented (generated)"
+        url: /v3/api-docs
+    urls-primary-name: "destination-ips-operator (contract)"
+    tags-sorter: alpha
+    try-it-out-enabled: true
 
-# Direct participant: mTLS to the NexusPay gateway and Fabric identity. Fill in per environment;
-# in the cloud, mount the certificate and key from a secret (e.g. at /etc/nexuspay/certs) and point these at it.
-# spring.ssl.bundle.pem.nexuspay:
-#   keystore.certificate: file:certs/client.crt
-#   keystore.private-key: file:certs/client.key
-#   truststore.certificate: file:certs/nexuspay-ca.crt
+# The Destination IPS (Singapore, FAST) in the spec's worked example.
+nexuspay:
+  operator-bic: ${OPERATOR_BIC:DIPSSGSGXXX}
+  clearing-system: ${CLEARING_SYSTEM:FST}
+  currency: ${CURRENCY:SGD}
+  gateway:
+    # NexusPay hub (destination gateway). Unset: answers are kept and logged, not sent.
+    base-url: ${NEXUSPAY_GATEWAY_URL:}
+    ssl-bundle: ${NEXUSPAY_SSL_BUNDLE:}
+    timeout: ${NEXUSPAY_TIMEOUT:PT5S}
+    retries: ${NEXUSPAY_RETRIES:2}
+  # The Destination SAP. Without a URL this operator simulates it (the FX provider accounts below).
+  sap:
+    bic: ${DESTINATION_SAP_BIC:DSTSSGSGXXX}
+    url: ${DESTINATION_SAP_URL:}
+    timeout: ${DESTINATION_SAP_TIMEOUT:PT5S}
+  # Destination PSPs: BIC -> URL. A PSP without a URL is simulated (the accounts below).
+  psp-timeout: ${DESTINATION_PSP_TIMEOUT:PT10S}
+  psps:
+    DSTPSGSGXXX: ${DESTINATION_PSP_URL:}
+  # Prototype data for the simulated SAP, PSP and proxy directory (in memory, the same in every mode's book).
+  simulation:
+    fxp-accounts:
+      FXPSGD0001: "1000000.00"
+      FXPSGD0002: "1000000.00"
+      FXPSGD0003: "1000000.00"
+      FXPSGD0009: "10.00"
+    accounts:
+      - psp: DSTPSGSGXXX
+        account: "1234567890"
+        name: Tan Wei Ling
+        display-name: Wei Ling T.
+        proxy-type: MBNO
+        proxy: "+65-91234567"
+      - psp: DSTPSGSGXXX
+        account: "2234567890"
+        name: Lim Ah Kow
+        proxy-type: MBNO
+        proxy: "+65-81234567"
+      - psp: DSTPSGSGXXX
+        account: "9999999999"
+        name: Closed Account Pte Ltd
+        status: CLOSED

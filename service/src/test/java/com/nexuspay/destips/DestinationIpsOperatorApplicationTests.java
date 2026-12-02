@@ -1,28 +1,21 @@
 package com.nexuspay.destips;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Starts the whole service against a throwaway PostgreSQL (needs Docker). */
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** Starts the whole service on the in-memory database, as every mode runs (no NexusPay gateway configured). */
 @SpringBootTest
-@Import(DestinationIpsOperatorApplicationTests.Postgres.class)
 class DestinationIpsOperatorApplicationTests {
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Postgres {
-        @Bean
-        @ServiceConnection
-        PostgreSQLContainer postgres() {
-            return new PostgreSQLContainer("postgres:18");
-        }
-    }
+    @Autowired
+    JdbcClient jdbc;
 
     @Test
-    void contextLoads() {
+    void startsWithItsMigration() {
+        assertEquals(0, jdbc.sql("select count(*) from message_log where msg_id = 'none'").query(Integer.class).single());
     }
 }

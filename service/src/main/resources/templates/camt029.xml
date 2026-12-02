@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.029.001.13">
+  <RsltnOfInvstgtn>
+    <Assgnmt>
+      <Id>${msgId}</Id>
+      <Assgnr>
+        <Agt>
+          <FinInstnId>
+            <BICFI>${assigner}</BICFI>
+          </FinInstnId>
+        </Agt>
+      </Assgnr>
+      <Assgne>
+        <Agt>
+          <FinInstnId>
+            <BICFI>${assignee}</BICFI>
+          </FinInstnId>
+        </Agt>
+      </Assgne>
+      <CreDtTm>${created}</CreDtTm>
+    </Assgnmt>
+    <Sts>
+      <Conf>${confirmation}</Conf>
+    </Sts>
+    <CxlDtls>
+      <TxInfAndSts>
+        <OrgnlUETR>${uetr}</OrgnlUETR>
+      </TxInfAndSts>
+    </CxlDtls>
+  </RsltnOfInvstgtn>
+</Document>

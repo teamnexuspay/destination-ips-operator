@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, release/trunk]
+  push:
+    branches: [main, release/trunk]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, test, and validate contracts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # Tests run on the in-memory H2 database; no Docker needed.
+      - name: Build and test service
+        run: ./gradlew --no-daemon --no-configuration-cache :service:build
+
+      # bootRun uses the in-memory H2 database (every mode does).
+      - name: Keep the test reports when tests fail
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: service/build/reports/tests/
+          retention-days: 7
+
+      - name: Smoke test the running service
+        env:
+          PORT: '8085'
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache :service:bootRun > /tmp/destination-ips-operator.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+
+          ready=false
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:8085/actuator/health/readiness >/dev/null; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              cat /tmp/destination-ips-operator.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            cat /tmp/destination-ips-operator.log
+            exit 1
+          fi
+
+          curl --fail --silent --show-error http://127.0.0.1:8085/swagger-ui/index.html >/dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8085/openapi.yaml | grep -q 'title: destination-ips-operator'
+          curl --fail --silent --show-error http://127.0.0.1:8085/v3/api-docs >/dev/null
+          echo "Swagger, contract and generated docs are served"
+          curl --fail --silent --show-error http://127.0.0.1:8085/v1/connectivity/heartbeat | grep -q '"status":"UP"'
+          echo "Heartbeat answers"
+          # The worked example as NexusPay delivers it: simulated SAP and PSP settle it (no hub configured, so the
+          # pacs.002 waits in the outbox).
+          code=$(curl --silent -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/xml' \
+            --data-binary @contracts/samples/pacs.008.001.13_outbound.xml http://127.0.0.1:8085/iso20022/pacs008)
+          test "$code" = 202
+          for attempt in $(seq 1 20); do
+            if curl --silent http://127.0.0.1:8085/ops/payments/3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c | grep -q '"state":"SETTLED"'; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent --show-error http://127.0.0.1:8085/ops/payments/3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c | grep -q '"status":"ACCC"'
+          curl --fail --silent --show-error http://127.0.0.1:8085/ops/outbox | grep -q 'pacs002'
+          echo "The worked example settles and its pacs.002 is ready for NexusPay"
+          # Mock traffic must never reach this operator.
+          code=$(curl --silent -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/xml' -H 'X-Test-Mode: true' \
+            --data-binary @contracts/samples/pacs.008.001.13_outbound.xml http://127.0.0.1:8085/iso20022/pacs008)
+          test "$code" = 400
+          echo "Mock requests are refused"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install contract validator dependency
+        run: python -m pip install lxml
+
+      - name: Validate inbound contract samples
+        run: python contracts/tools/validate.py inbound contracts/samples/*_inbound.xml
+
+      - name: Validate outbound contract samples
+        run: python contracts/tools/validate.py outbound contracts/samples/*_outbound.xml

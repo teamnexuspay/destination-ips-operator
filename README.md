@@ -73,13 +73,48 @@ The Destination IPSO connects **directly** to NexusPay and hosts the receiving e
 
 ## 4. Interfaces
 
+The full contract, with XSD-valid samples of every message in and out, is [`service/src/main/resources/static/openapi.yaml`](service/src/main/resources/static/openapi.yaml), shown first on `/swagger-ui.html`. What this operator sends to NexusPay and to the SAP and PSP is documented there as callbacks.
+
 | Direction | Interface | Purpose |
 |---|---|---|
-| Hosts for NexusPay | `/iso20022/pacs008`, `/pacs002`, `/pacs028`, `/acmt023`, `/acmt024`, `/camt056`, `/admi002`, `/admi004` | Receive messages from the gateway |
-| Calls NexusPay | Submit `pacs.002`, `acmt.024`, `admi.002`, `admi.004` | Asynchronous replies |
-| Domestic | Proxy directory (PDO) lookup | Proxy → account + name |
-| Domestic | `destination-sap` review (steps 7–8), `destination-psp` acceptance (9–10), settlement (11) | Destination leg |
-| Calls / hosts | Heartbeat, Health check, Operations API | Connectivity and operations |
+| Hosts for NexusPay | `POST /iso20022/pacs008`, `/acmt023`, `/pacs028`, `/camt056`, `/pacs002`, `/admi002`, `/admi004`, `/camt054` | Receive messages from the gateway: XSD check (400), 202, processed in the background, one per Message ID |
+| Calls NexusPay | `POST /v1/iso20022/pacs002`, `/acmt024`, `/camt029`, `/admi002` | Asynchronous answers |
+| Domestic | Proxy directory (PDO) lookup | Proxy → account + name (simulated directory in the prototype) |
+| Domestic | `destination-sap`: `POST /iso20022/pacs008` review (steps 7–8), `/iso20022/pacs002` final status | Synchronous, 5 s; no answer = `AB06` |
+| Domestic | `destination-psp`: `POST /iso20022/pacs008` acceptance (9–10), `/iso20022/pacs002` final status | Synchronous, 10 s; no answer = `AB05` |
+| Hosts | `GET /v1/connectivity/heartbeat`, `POST /v1/connectivity/health`, `/ops/payments`, `/ops/payments/{uetr}`, `/ops/settlement/accounts`, `/ops/availability`, `/ops/outbox` | Connectivity and operations |
+
+### Implemented in the prototype
+
+| Flow | What happens |
+|---|---|
+| Payment (steps 6–13) | pacs.008 → currency and member PSP checks (`AM03`, `AGNT`) → SAP review (simulated: FX provider account `IntrmyAgt2Acct` must exist `AC03` and hold the amount `AM04`, which is reserved) → PSP acceptance (simulated: creditor account must exist `AC03` and be open `AC04`) → settlement SAP → PSP and recipient credit → pacs.002 ACCC (with `FctvIntrBkSttlmDt`) or RJCT + reason, `InstgAgt` = whoever decided, `InstdAgt` = Source PSP. A rejection or cancellation moves no money. |
+| Duplicates | Same Message ID: 202 `DUPLICATE`, not processed again. Same UETR under another Message ID: `DUPLICATE_UETR`, never credited twice. |
+| Resolution | acmt.023 → simulated proxy directory → acmt.024 with real name (Pty/Nm) and display name (Acct/Nm: the holder's, or masked `W** L***`); not found `BE23` (proxy) / `AC01` (account verification); closed `AC04`. |
+| Status request | pacs.028 → the payment's pacs.002 again; PDNG while in progress (NORM only); unknown UETR → admi.002 `AG09`. |
+| Cancellation | camt.056 → payment stopped if not ended (reservation released, no pacs.002) and camt.029 `CNCL`; already ended → `RJCR`; unknown → admi.002 `AG09`. |
+| NexusPay notices | admi.002 rejects recorded on the payment (`delivery: REJECTED_BY_NEXUS_<code>`); admi.004 events listed at `/ops/availability`; camt.054 and leg-5 pacs.002 journaled. |
+| Undelivered answers | If the hub is not configured, unreachable or refuses, the message is kept at `/ops/outbox`; NexusPay's pacs.028 brings the status again. |
+
+**Prototype stand-ins.** `destination-sap` and `destination-psp` have no code yet, so without `DESTINATION_SAP_URL` / `DESTINATION_PSP_URL` the operator simulates them from `nexuspay.simulation` in `application.yaml`: FX provider accounts `FXPSGD0001`–`0003` (SGD 1,000,000 each) and `FXPSGD0009` (SGD 10, to show `AM04`); recipient `1234567890` Tan Wei Ling (`+65-91234567`, display name "Wei Ling T."), `2234567890` Lim Ah Kow (`+65-81234567`, masked), `9999999999` closed. Setting a URL switches that participant to the real service.
+
+**Modes** (every profile `local`, `mock`, `demo` uses the in-memory database):
+
+| Mode | Marked by | Here |
+|---|---|---|
+| Mock | `X-Test-Mode: true` | Stubbed by the caller, so it never arrives; if it does: 400 `TE004 MOCK_NOT_ALLOWED`. |
+| Demo | `X-Demo-Mode: true` | Real processing in a separate in-memory demo book; every message it causes (to NexusPay, SAP, PSP) is marked demo. |
+| Live | no header | Real processing in the live book. |
+
+**Settings**
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUSPAY_GATEWAY_URL` | empty | NexusPay destination gateway. Empty: answers go to `/ops/outbox`. |
+| `NEXUSPAY_SSL_BUNDLE` | empty | Spring SSL bundle for mTLS to a real hub (it identifies the operator by certificate). |
+| `DESTINATION_SAP_URL`, `DESTINATION_SAP_BIC` | empty, `DSTSSGSGXXX` | Real Destination SAP; empty = simulated. |
+| `DESTINATION_PSP_URL` | empty | Real Destination PSP `DSTPSGSGXXX`; empty = simulated. More PSPs: `nexuspay.psps.<BIC>`. |
+| `OPERATOR_BIC`, `CLEARING_SYSTEM`, `CURRENCY` | `DIPSSGSGXXX`, `FST`, `SGD` | This IPS. |
 
 ## 5. Data contract
 
@@ -172,13 +207,13 @@ Java 25 service; a direct Fabric participant. The stack is the same in every Nex
 |---|---|
 | Language | **Java 25** (LTS); records, sealed types and virtual threads are fine to use. |
 | Build | **Gradle 9.4** through the wrapper (`./gradlew`), Kotlin DSL, versions in `gradle/libs.versions.toml`. No Maven. |
-| Framework | **Spring Boot 4.1** (Spring Framework 7): web, validation, actuator, security. |
+| Framework | **Spring Boot 4** (Spring Framework 7): web, validation, actuator. |
 | ISO 20022 | The `iso20022` package in the service (see below): Java classes generated from the 17 Nexus XSDs in `contracts/xsd` with JAXB 4, plus XSD validation and the Nexus rules. |
-| Calls to NexusPay | Spring `RestClient` over **mTLS** (Spring Boot SSL bundles), OAuth2 client credentials (`spring-boot-starter-oauth2-client`), RFC 9421 signatures (`rsa-pss-sha512`) and `Content-Digest: sha-512` written with the JDK's `java.security`. |
+| Calls to NexusPay | JDK `HttpClient`, plain HTTP for the prototype; mTLS when `NEXUSPAY_SSL_BUNDLE` is set. No OAuth or RFC 9421 signatures in the prototype. |
 | Fabric | Hyperledger **Fabric Gateway client for Java** `org.hyperledger.fabric:fabric-gateway` 1.7.x, with an explicit gRPC transport (`io.grpc:grpc-netty-shaded`), which recent releases require. Used with this organisation's MSP identity for ledger reads such as Track and Trace and quotes. Fabric CA issues the identities. |
-| Data | PostgreSQL 18 with Flyway migrations. |
-| Tests | JUnit 5, Testcontainers (PostgreSQL), and contract tests that replay `contracts/samples`. |
-| Local run | Docker Compose (`compose.yaml`). |
+| Data | In-memory H2 in every mode (`message_log` via Flyway; payments, balances and the proxy directory in memory). PostgreSQL (`compose.yaml`) only for a later live deployment. |
+| Tests | JUnit 5: the whole service over HTTP against a fake NexusPay (and fake SAP/PSP), unit tests, contract tests over `contracts/samples` and `OpenApiContractTest`. No Docker needed. |
+| Local run | `./buildAndRun.sh` (or `./gradlew :service:bootRun`). |
 
 **Layout**
 
@@ -218,22 +253,24 @@ destination-ips-operator/
 **Build and run**
 
 ```bash
-./gradlew build              # generates the classes from contracts/xsd, compiles, runs all tests (Docker needed)
-./gradlew :service:bootRun   # starts PostgreSQL (compose.yaml) and the service on http://localhost:8085
+./gradlew build              # generates the classes from contracts/xsd, compiles, runs all tests
+./gradlew :service:bootRun   # the service on http://localhost:8085 (in-memory database)
+curl -X POST -H 'Content-Type: application/xml' --data-binary @contracts/samples/pacs.008.001.13_outbound.xml \
+  localhost:8085/iso20022/pacs008                        # the worked example...
+curl localhost:8085/ops/payments/3f2b1c9e-7a4d-4e8b-9c1a-5d6e7f8a9b0c   # ...settled: ACCC
 curl localhost:8085/api/nexus/messages   # the 17 Nexus profiles, proves the wiring
 ```
 
-**Run in the cloud.** `compose.yaml` is for local work only. For the cloud, the `Dockerfile` builds the service (JDK 25 + Gradle) into a small JRE 25 image that runs as a non-root user; push it to your registry and deploy it on any container platform (Kubernetes, ECS, Azure Container Apps, Cloud Run, ...) with a managed PostgreSQL.
+**Run in the cloud.** `compose.yaml` is for local work only. For the cloud, the `Dockerfile` builds the service (JDK 25 + Gradle) into a small JRE 25 image that runs as a non-root user; push it to your registry and deploy it on any container platform. In EKS: `k8s/destination-ips-operator/` (one replica: the prototype keeps payments in memory; no public ingress, NexusPay calls the in-cluster service).
 
 ```bash
 docker build -t destination-ips-operator .
-docker run -p 8085:8085 -e DB_URL=jdbc:postgresql://<host>:5432/destination_ips_operator \
-  -e DB_USERNAME=<user> -e DB_PASSWORD=<secret> destination-ips-operator
+docker run -p 8085:8085 -e NEXUSPAY_GATEWAY_URL=http://<hub>:8443 destination-ips-operator
 ```
 
 | Setting | Environment variable | Default (local) |
 |---|---|---|
-| Database | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (password from a secret) | `compose.yaml` database on port 5437 |
+| Database | in memory; `DB_URL` only for a later PostgreSQL | H2 in memory |
 | HTTP port | `PORT` (set by platforms such as Cloud Run) | `8085` |
 | Health probes | liveness `/actuator/health/liveness`, readiness `/actuator/health/readiness` | on |
 | mTLS / Fabric identity | mount the client certificate, key and NexusPay CA from a secret and set `spring.ssl.bundle.pem.nexuspay.*` (commented in `application.yaml`) | none |

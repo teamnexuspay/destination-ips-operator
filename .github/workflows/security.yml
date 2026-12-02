@@ -1,0 +1,109 @@
+name: Security
+
+on:
+  pull_request:
+    branches: [main, release/trunk]
+  push:
+    branches: [main, release/trunk]
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: -Dorg.gradle.configuration-cache=false
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: autobuild
+          - language: python
+            build-mode: none
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: always
+
+  dast:
+    name: OWASP ZAP baseline scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Start service
+        env:
+          PORT: '8085'
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache :service:bootRun > /tmp/destination-ips-operator-dast.log 2>&1 &
+          echo "$!" > /tmp/destination-ips-operator-dast.pid
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8085/actuator/health/readiness >/dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/destination-ips-operator-dast.pid)" 2>/dev/null; then
+              cat /tmp/destination-ips-operator-dast.log
+              exit 1
+            fi
+            sleep 2
+          done
+          cat /tmp/destination-ips-operator-dast.log
+          exit 1
+
+      - name: Run OWASP ZAP baseline scan
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: http://127.0.0.1:8085/swagger-ui/index.html
+          cmd_options: '-j -m 2 -I'
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-dast-report

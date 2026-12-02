@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.15">
+  <FIToFIPmtStsRpt>
+    <GrpHdr>
+      <MsgId>${msgId}</MsgId>
+      <CreDtTm>${created}</CreDtTm>
+    </GrpHdr>
+    <TxInfAndSts>
+      <OrgnlGrpInf>
+        <OrgnlMsgId>${orgnlMsgId}</OrgnlMsgId>
+        <OrgnlMsgNmId>pacs.008.001.13</OrgnlMsgNmId>
+      </OrgnlGrpInf>
+      <OrgnlEndToEndId>${endToEndId}</OrgnlEndToEndId>
+      <OrgnlUETR>${uetr}</OrgnlUETR>
+      <TxSts>${status}</TxSts>${reason}${settled}
+      <InstgAgt>
+        <FinInstnId>
+          <BICFI>${instgAgt}</BICFI>
+        </FinInstnId>
+      </InstgAgt>
+      <InstdAgt>
+        <FinInstnId>
+          <BICFI>${instdAgt}</BICFI>
+        </FinInstnId>
+      </InstdAgt>
+    </TxInfAndSts>
+  </FIToFIPmtStsRpt>
+</Document>

@@ -54,6 +54,9 @@ dependencies {
     implementation(libs.jaxb.api)
     runtimeOnly(libs.jaxb.runtime)
     xjc(libs.jaxb.xjc)
+    // xjc needs the JAXB runtime on its own classpath (as in source-ips-operator).
+    xjc(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
+    xjc(libs.jaxb.runtime)
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.validation)
@@ -63,6 +66,8 @@ dependencies {
     implementation(libs.springdoc.webmvc.ui)
     runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.postgresql)
+    // Every mode (local, mock, demo) runs on the in-memory H2 database.
+    runtimeOnly(libs.h2)
 
     // Direct Fabric participant: Gateway client plus the gRPC transport it needs.
     implementation(libs.fabric.gateway)
@@ -71,9 +76,6 @@ dependencies {
     developmentOnly(libs.spring.boot.docker.compose)
 
     testImplementation(libs.spring.boot.starter.webmvc.test)
-    testImplementation(libs.spring.boot.testcontainers)
-    testImplementation(libs.testcontainers.postgresql)
-    testImplementation(libs.testcontainers.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -91,4 +93,9 @@ tasks.test {
     useJUnitPlatform()
     // Contract tests read the shared samples in contracts/samples.
     systemProperty("nexus.samples", rootProject.layout.projectDirectory.dir("contracts/samples").asFile.absolutePath)
+    // Full causes in the CI log.
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
